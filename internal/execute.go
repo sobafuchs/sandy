@@ -10,7 +10,11 @@ import (
 
 // Execute runs the full sandbox lifecycle for the parsed command.
 func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
-	settings, err := LoadSettings(host)
+	projectDir, err := filepath.Abs(cfg.Dir)
+	if err != nil {
+		return err
+	}
+	settings, err := LoadProjectSettings(host, projectDir)
 	if err != nil {
 		return err
 	}
@@ -39,11 +43,6 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 	}
 
 	networkYAML, err := settings.NetworkYAML()
-	if err != nil {
-		return err
-	}
-
-	projectDir, err := filepath.Abs(cfg.Dir)
 	if err != nil {
 		return err
 	}

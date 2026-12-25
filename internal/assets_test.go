@@ -1,18 +1,26 @@
 package sandy
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
 
 type pathHost struct {
 	Host
-	env  map[string]string
-	home string
+	env   map[string]string
+	home  string
+	files map[string][]byte
 }
 
 func (h pathHost) Getenv(key string) string { return h.env[key] }
 func (h pathHost) HomeDir() (string, error) { return h.home, nil }
+func (h pathHost) ReadFile(path string) ([]byte, error) {
+	if data, ok := h.files[path]; ok {
+		return data, nil
+	}
+	return nil, os.ErrNotExist
+}
 
 func TestPathsUseSandyNamespace(t *testing.T) {
 	host := pathHost{env: map[string]string{}, home: "/home/u"}

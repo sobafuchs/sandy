@@ -14,7 +14,7 @@ sandy wraps the [microsandbox Go SDK](https://github.com/superradcompany/microsa
    - the chosen project folder at `/workspace`, extra `-v` mounts, and the Plannotator browser bridge;
    - shared named volumes (`go-path`, `go-cache`, `plannotator-data`, agent config/cache, plus per-VM `opencode-data-<vm>` and `opencode-state-<vm>` for OpenCode);
    - guest files copied in (`/etc/gitconfig` from the file configured in `config.toml`, `/etc/opencode-auth.json` for OpenCode);
-   - published loopback ports, the host SSH agent over vsock (only when `[ssh] keys` is configured in `config.toml`), and the network allowlist from `~/.config/sandy/config.toml` (falling back to the built-in defaults when it is absent);
+   - published loopback ports, the host SSH agent over vsock (only when `[ssh] keys` is configured in `config.toml`), and the network allowlist from `~/.config/sandy/config.toml` (falling back to the built-in defaults when it is absent) plus any extra `allow` entries from `<project>/.sandy/config.toml`;
    - a `/bin/sh -lc` interactive attach that `exec`s the agent CLI.
 
 When the agent exits, the child destroys the VM and the parent removes the bridge folder and port claim. The base snapshot and shared named volumes stay for the next launch; each VM’s writes to the base disk are discarded.
