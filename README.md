@@ -34,6 +34,14 @@ enabled = ["claude", "opencode"]
 [base]
 image = "jdxcode/mise:2026.12.16-debian"
 
+[tools]
+node = "24"
+python = "3.15"
+go = "1.27"
+postgresql = "17"
+claude = "2"
+opencode = "2"
+
 # [git]
 # config = "~/.gitconfig"
 
@@ -47,7 +55,7 @@ allow = [
 ]
 ```
 
-`agents.enabled` controls which agent CLIs are installed in and allowed to launch from the base snapshot; it replaces the default list and defaults to both agents. `base.image` controls the image used to build the shared `agent-base` snapshot; it defaults to `jdxcode/mise:2026.12.16-debian`. `git.config` is optional and points to a host file copied to `/etc/gitconfig` inside each sandbox. Network entries use the microsandbox format: `"host"`, `"*.host"` (includes the host itself), or `"host:tcp:port"`. Entries in `network.allow` are merged with the built-in defaults (duplicates are dropped).
+`agents.enabled` controls which agent CLIs are installed in and allowed to launch from the base snapshot; it replaces the default list and defaults to both agents. `tools` controls the mise/npm version ranges installed into the base snapshot; defaults use compatible major/minor ranges rather than exact patch releases, and you can pin an exact version if needed. `base.image` controls the image used to build the shared `agent-base` snapshot; it defaults to `jdxcode/mise:2026.12.16-debian`. `git.config` is optional and points to a host file copied to `/etc/gitconfig` inside each sandbox. Network entries use the microsandbox format: `"host"`, `"*.host"` (includes the host itself), or `"host:tcp:port"`. Entries in `network.allow` are merged with the built-in defaults (duplicates are dropped).
 
 SSH keys are not forwarded by default. To forward keys from the host, add:
 

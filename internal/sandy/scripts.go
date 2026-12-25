@@ -7,24 +7,18 @@ const agentBaseBootstrap = `export PATH="/root/.local/bin:/root/.npm-global/bin:
 export DEBIAN_FRONTEND=noninteractive
 export DEBCONF_NONINTERACTIVE_SEEN=true
 
-if [ ! -f /mise/config.toml ]; then
-  mise use -g --yes node@24.24.0 python@3.15.3 go@1.27.5
-else
-  mise install --yes
-fi
+mise use -g --yes "node@$SANDY_NODE_VERSION" "python@$SANDY_PYTHON_VERSION" "go@$SANDY_GO_VERSION"
 # psql + server binaries; nothing is started
-if [ ! -x /mise/shims/psql ]; then
-  mise use -g --yes github:theseus-rs/postgresql-binaries@17.12.0
-fi
+mise use -g --yes "github:theseus-rs/postgresql-binaries@$SANDY_POSTGRESQL_VERSION"
 mise reshim
 
 for agent in $SANDY_AGENTS; do
   case "$agent" in
     claude)
-      npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.357
+      npm install -g --allow-scripts=@anthropic-ai/claude-code "@anthropic-ai/claude-code@$SANDY_CLAUDE_VERSION"
       ;;
     opencode)
-      npm install -g --allow-scripts=@opencode/cli @opencode/cli@2.6.7
+      npm install -g --allow-scripts=@opencode/cli "@opencode/cli@$SANDY_OPENCODE_VERSION"
       ;;
   esac
 done

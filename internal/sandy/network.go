@@ -32,12 +32,22 @@ type GitSettings struct {
 	Config string
 }
 
+type ToolsSettings struct {
+	Node       string
+	Python     string
+	Go         string
+	Postgresql string
+	Claude     string
+	Opencode   string
+}
+
 type Settings struct {
 	Agents  AgentsSettings
 	Base    BaseSettings
 	Git     GitSettings
 	Network NetworkSettings
 	SSH     SSHSettings
+	Tools   ToolsSettings
 }
 
 func (s Settings) AgentEnabled(agent Agent) bool {
@@ -83,6 +93,14 @@ type tomlConfig struct {
 	SSH struct {
 		Keys *[]string `toml:"keys"`
 	} `toml:"ssh"`
+	Tools struct {
+		Node       *string `toml:"node"`
+		Python     *string `toml:"python"`
+		Go         *string `toml:"go"`
+		Postgresql *string `toml:"postgresql"`
+		Claude     *string `toml:"claude"`
+		Opencode   *string `toml:"opencode"`
+	} `toml:"tools"`
 }
 
 // DefaultSettings returns the built-in configuration.
@@ -139,6 +157,14 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 			Policy: "public",
 			Strict: false,
 		},
+		Tools: ToolsSettings{
+			Node:       "24",
+			Python:     "3.15",
+			Go:         "1.27",
+			Postgresql: "17",
+			Claude:     "2",
+			Opencode:   "2",
+		},
 	}
 	if defaults != nil {
 		settings = *defaults
@@ -167,6 +193,27 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 	}
 	if raw.Git.Config != nil {
 		settings.Git.Config = *raw.Git.Config
+	}
+	tools := []struct {
+		name   string
+		value  *string
+		target *string
+	}{
+		{"node", raw.Tools.Node, &settings.Tools.Node},
+		{"python", raw.Tools.Python, &settings.Tools.Python},
+		{"go", raw.Tools.Go, &settings.Tools.Go},
+		{"postgresql", raw.Tools.Postgresql, &settings.Tools.Postgresql},
+		{"claude", raw.Tools.Claude, &settings.Tools.Claude},
+		{"opencode", raw.Tools.Opencode, &settings.Tools.Opencode},
+	}
+	for _, tool := range tools {
+		if tool.value == nil {
+			continue
+		}
+		if *tool.value == "" {
+			return Settings{}, fmt.Errorf("tools.%s must not be empty", tool.name)
+		}
+		*tool.target = *tool.value
 	}
 	if raw.Network.Policy != "" {
 		settings.Network.Policy = raw.Network.Policy

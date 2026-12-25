@@ -78,6 +78,10 @@ func TestDefaultSettings(t *testing.T) {
 	if len(settings.Agents.Enabled) != 2 || !settings.AgentEnabled(AgentClaude) || !settings.AgentEnabled(AgentOpencode) {
 		t.Fatalf("agents = %v", settings.Agents.Enabled)
 	}
+	if settings.Tools.Node != "24" || settings.Tools.Python != "3.15" || settings.Tools.Go != "1.27" ||
+		settings.Tools.Postgresql != "17" || settings.Tools.Claude != "2" || settings.Tools.Opencode != "2" {
+		t.Fatalf("tools = %+v", settings.Tools)
+	}
 }
 
 func TestParseAgentsOverride(t *testing.T) {
@@ -124,12 +128,19 @@ keys = ["~/.ssh/github", "~/.ssh/work"]
 
 [git]
 config = "~/.gitconfig"
+
+[tools]
+node = "22"
+claude = "2.1.357"
 `), &defaults)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if settings.Git.Config != "~/.gitconfig" {
 		t.Fatalf("git config = %q", settings.Git.Config)
+	}
+	if settings.Tools.Node != "22" || settings.Tools.Claude != "2.1.357" || settings.Tools.Python != "3.15" {
+		t.Fatalf("tools = %+v", settings.Tools)
 	}
 	if settings.Base.Image != "debian:bookworm" {
 		t.Fatalf("base image = %q", settings.Base.Image)

@@ -27,7 +27,7 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		return err
 	}
 
-	if err := EnsureAgentBase(ctx, host, engine, settings.Base.Image, settings.Agents.Enabled, assetsDir); err != nil {
+	if err := EnsureAgentBase(ctx, host, engine, settings.Base.Image, settings.Agents.Enabled, settings.Tools, assetsDir); err != nil {
 		return err
 	}
 	gitConfig, err := loadGitConfig(host, settings.Git.Config)

@@ -25,15 +25,26 @@ func sortedAgentNames(agents []Agent) []string {
 	return names
 }
 
-func agentBaseFingerprint(image string, agents []Agent, presenter string) string {
-	content := image + "\n" + strings.Join(sortedAgentNames(agents), " ") + "\n" + agentBaseBootstrap + "\n" + strings.TrimRight(presenter, "\n")
+func toolsFingerprint(tools ToolsSettings) string {
+	return strings.Join([]string{
+		tools.Node,
+		tools.Python,
+		tools.Go,
+		tools.Postgresql,
+		tools.Claude,
+		tools.Opencode,
+	}, "\n")
+}
+
+func agentBaseFingerprint(image string, agents []Agent, tools ToolsSettings, presenter string) string {
+	content := image + "\n" + strings.Join(sortedAgentNames(agents), " ") + "\n" + agentBaseBootstrap + "\n" + toolsFingerprint(tools) + "\n" + strings.TrimRight(presenter, "\n")
 	sum := sha256.Sum256([]byte(content))
 	return hex.EncodeToString(sum[:])
 }
 
 // EnsureAgentBase builds the warm snapshot shared by every VM, or reuses it when
 // the fingerprint matches the version recorded in the guest.
-func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string, agents []Agent, assetsDir string) error {
+func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string, agents []Agent, tools ToolsSettings, assetsDir string) error {
 	if image == "" {
 		image = defaultAgentBaseImage
 	}
@@ -44,7 +55,7 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 	if err != nil {
 		return err
 	}
-	fingerprint := agentBaseFingerprint(image, agents, string(presenterData))
+	fingerprint := agentBaseFingerprint(image, agents, tools, string(presenterData))
 
 	home, err := host.HomeDir()
 	if err != nil {
@@ -73,7 +84,15 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 		CPUs:       2,
 		MemoryMiB:  2048,
 		Restricted: true,
-		Env:        map[string]string{"SANDY_AGENTS": strings.Join(sortedAgentNames(agents), " ")},
+		Env: map[string]string{
+			"SANDY_AGENTS":             strings.Join(sortedAgentNames(agents), " "),
+			"SANDY_NODE_VERSION":       tools.Node,
+			"SANDY_PYTHON_VERSION":     tools.Python,
+			"SANDY_GO_VERSION":         tools.Go,
+			"SANDY_POSTGRESQL_VERSION": tools.Postgresql,
+			"SANDY_CLAUDE_VERSION":     tools.Claude,
+			"SANDY_OPENCODE_VERSION":   tools.Opencode,
+		},
 		Network: &NetworkConfig{
 			DefaultEgress:  "allow",
 			DefaultIngress: "allow",
