@@ -32,9 +32,38 @@ sandy help
 
 The CLI uses the microsandbox Go SDK (`github.com/superradcompany/microsandbox/sdk/go`). On headless Linux, Plannotator URLs are printed as `Plannotator: <url>`; `$BROWSER` is honored when set.
 
-## Building
+## Installation
 
-`sandy` unfortunately requires cgo (`CGO_ENABLED=1`, plus Xcode command line tools/clang on macOS or gcc/clang on Linux). This is a requirement of the microsandbox Go SDK, not something sandy does directly: microsandbox's Go bindings call a bundled Rust FFI library (extracted and loaded at runtime) through a cgo bridge, so the SDK cannot be built with `CGO_ENABLED=0`. On Linux, microsandbox requires KVM and glibc (musl/Alpine is unsupported).
+### macOS (Homebrew)
+
+sandy can be installed on Apple Silicon Macs with Homebrew:
+
+```sh
+brew tap sobafuchs/sandy https://github.com/sobafuchs/sandy
+brew install sandy
+```
+
+The formula builds from source, so Homebrew installs Go and uses the Xcode Command Line Tools.
+
+### Go install
+
+With Go 1.27 or newer and a C compiler (Xcode Command Line Tools on macOS or gcc/clang on Linux):
+
+```sh
+CGO_ENABLED=1 go install github.com/sobafuchs/sandy@latest
+```
+
+This puts the `sandy` binary in `$(go env GOPATH)/bin`, so make sure that directory is on your `PATH`.
+
+### Build from source
+
+```sh
+git clone https://github.com/sobafuchs/sandy.git
+cd sandy
+CGO_ENABLED=1 go build -trimpath -o sandy .
+```
+
+sandy supports macOS arm64 and Linux amd64/arm64. `sandy` unfortunately requires cgo (`CGO_ENABLED=1`, plus Xcode command line tools/clang on macOS or gcc/clang on Linux). This is a requirement of the microsandbox Go SDK, not something sandy does directly: microsandbox's Go bindings call a bundled Rust FFI library (extracted and loaded at runtime) through a cgo bridge, so the SDK cannot be built with `CGO_ENABLED=0`. On Linux, microsandbox requires KVM and glibc (musl/Alpine is unsupported).
 
 ## Configuration
 
