@@ -131,7 +131,11 @@ config = "~/.gitconfig"
 
 [tools]
 node = "22"
+python = "3.12"
+go = "1.25"
+postgresql = "16"
 claude = "2.1.357"
+opencode = "2.6.7"
 `), &defaults)
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +143,8 @@ claude = "2.1.357"
 	if settings.Git.Config != "~/.gitconfig" {
 		t.Fatalf("git config = %q", settings.Git.Config)
 	}
-	if settings.Tools.Node != "22" || settings.Tools.Claude != "2.1.357" || settings.Tools.Python != "3.15" {
+	if settings.Tools.Node != "22" || settings.Tools.Python != "3.12" || settings.Tools.Go != "1.25" ||
+		settings.Tools.Postgresql != "16" || settings.Tools.Claude != "2.1.357" || settings.Tools.Opencode != "2.6.7" {
 		t.Fatalf("tools = %+v", settings.Tools)
 	}
 	if settings.Base.Image != "debian:bookworm" {
@@ -159,6 +164,19 @@ claude = "2.1.357"
 	}
 	if len(settings.SSH.Keys) != 2 || settings.SSH.Keys[1] != "~/.ssh/work" {
 		t.Fatalf("ssh keys = %v", settings.SSH.Keys)
+	}
+}
+
+func TestParseToolsRequiresFullOverride(t *testing.T) {
+	defaults, err := DefaultSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseSettings([]byte(`
+[tools]
+node = "22"
+`), &defaults); err == nil {
+		t.Fatal("expected partial [tools] table to be rejected")
 	}
 }
 

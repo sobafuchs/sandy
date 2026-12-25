@@ -10,7 +10,8 @@ enabled = ["claude", "opencode"]
 image = "jdxcode/mise:2026.12.16-debian"
 
 # Tool versions installed in the base snapshot. Use a range for the latest
-# compatible release, or pin an exact version if needed.
+# compatible release, or pin an exact version if needed. When [tools] is set it
+# replaces the default table, so all entries are required.
 [tools]
 node = "24"
 python = "3.15"

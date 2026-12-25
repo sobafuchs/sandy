@@ -75,6 +75,15 @@ type PolicyRule struct {
 	Port        string
 }
 
+type tomlTools struct {
+	Node       *string `toml:"node"`
+	Python     *string `toml:"python"`
+	Go         *string `toml:"go"`
+	Postgresql *string `toml:"postgresql"`
+	Claude     *string `toml:"claude"`
+	Opencode   *string `toml:"opencode"`
+}
+
 type tomlConfig struct {
 	Agents struct {
 		Enabled *[]string `toml:"enabled"`
@@ -93,14 +102,7 @@ type tomlConfig struct {
 	SSH struct {
 		Keys *[]string `toml:"keys"`
 	} `toml:"ssh"`
-	Tools struct {
-		Node       *string `toml:"node"`
-		Python     *string `toml:"python"`
-		Go         *string `toml:"go"`
-		Postgresql *string `toml:"postgresql"`
-		Claude     *string `toml:"claude"`
-		Opencode   *string `toml:"opencode"`
-	} `toml:"tools"`
+	Tools *tomlTools `toml:"tools"`
 }
 
 // DefaultSettings returns the built-in configuration.
@@ -194,26 +196,31 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 	if raw.Git.Config != nil {
 		settings.Git.Config = *raw.Git.Config
 	}
-	tools := []struct {
-		name   string
-		value  *string
-		target *string
-	}{
-		{"node", raw.Tools.Node, &settings.Tools.Node},
-		{"python", raw.Tools.Python, &settings.Tools.Python},
-		{"go", raw.Tools.Go, &settings.Tools.Go},
-		{"postgresql", raw.Tools.Postgresql, &settings.Tools.Postgresql},
-		{"claude", raw.Tools.Claude, &settings.Tools.Claude},
-		{"opencode", raw.Tools.Opencode, &settings.Tools.Opencode},
-	}
-	for _, tool := range tools {
-		if tool.value == nil {
-			continue
+	if raw.Tools != nil {
+		values := []struct {
+			name  string
+			value *string
+		}{
+			{"node", raw.Tools.Node},
+			{"python", raw.Tools.Python},
+			{"go", raw.Tools.Go},
+			{"postgresql", raw.Tools.Postgresql},
+			{"claude", raw.Tools.Claude},
+			{"opencode", raw.Tools.Opencode},
 		}
-		if *tool.value == "" {
-			return Settings{}, fmt.Errorf("tools.%s must not be empty", tool.name)
+		for _, tool := range values {
+			if tool.value == nil || *tool.value == "" {
+				return Settings{}, fmt.Errorf("tools.%s is required when [tools] is set", tool.name)
+			}
 		}
-		*tool.target = *tool.value
+		settings.Tools = ToolsSettings{
+			Node:       *raw.Tools.Node,
+			Python:     *raw.Tools.Python,
+			Go:         *raw.Tools.Go,
+			Postgresql: *raw.Tools.Postgresql,
+			Claude:     *raw.Tools.Claude,
+			Opencode:   *raw.Tools.Opencode,
+		}
 	}
 	if raw.Network.Policy != "" {
 		settings.Network.Policy = raw.Network.Policy
