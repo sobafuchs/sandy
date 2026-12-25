@@ -45,4 +45,9 @@ type Host interface {
 	ProcessAlive(pid int) bool
 	OpenURL(label, url string)
 	Sleep(d time.Duration)
+
+	// Platform returns the host GOOS and GOARCH (for example "linux", "amd64").
+	Platform() (goos, goarch string)
+	// KVM reports whether /dev/kvm is present and can be opened for use.
+	KVM() (present, accessible bool)
 }

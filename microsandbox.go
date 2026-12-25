@@ -40,6 +40,20 @@ func newSDKEngine(host sandy.Host) (*sdkEngine, error) {
 	return &sdkEngine{home: home, configPath: configPath}, nil
 }
 
+// newSDKEngineForDoctor builds an engine for read-only snapshot checks
+// without creating the runtime directory or installing anything.
+func newSDKEngineForDoctor(host sandy.Host) (*sdkEngine, error) {
+	home, err := sandy.RuntimeDir(host)
+	if err != nil {
+		return nil, err
+	}
+	configPath := filepath.Join(home, "config.json")
+	if err := configureMicrosandboxEnv(home, configPath); err != nil {
+		return nil, err
+	}
+	return &sdkEngine{home: home, configPath: configPath}, nil
+}
+
 func configureMicrosandboxEnv(home, configPath string) error {
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")

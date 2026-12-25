@@ -18,6 +18,7 @@ const (
 const Usage = `usage: sandy opencode [-v SOURCE:DEST[:OPTIONS]]... [DIR]
        sandy claude [-v SOURCE:DEST[:OPTIONS]]... [DIR]
        sandy [DIR]
+       sandy doctor
        sandy version
        sandy help`
 
@@ -27,6 +28,7 @@ type Config struct {
 	Agent  Agent
 	Dir    string
 	Mounts []string
+	Doctor bool
 }
 
 // ParseArgs reads `sandy {opencode|claude} [-v SOURCE:DEST[:OPTIONS]]... [DIR]`.
@@ -39,6 +41,10 @@ func ParseArgs(args []string) (Config, error) {
 
 	if len(args) == 1 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help") {
 		return cfg, ErrHelp
+	}
+	if len(args) == 1 && args[0] == "doctor" {
+		cfg.Doctor = true
+		return cfg, nil
 	}
 
 	for i := 0; i < len(args); i++ {
