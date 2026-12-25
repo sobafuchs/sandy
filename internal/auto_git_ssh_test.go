@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -187,53 +186,25 @@ func TestLoadGitConfigEscapesIdentity(t *testing.T) {
 	}
 }
 
-func TestSetupSSHAgentReusesHostSocketWhenNoKeys(t *testing.T) {
-	socket := filepath.Join(t.TempDir(), "agent.sock")
-	ln, err := net.Listen("unix", socket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = ln.Close() }()
-
+func TestSetupSSHAgentDoesNotForwardHostAgentWithoutKeys(t *testing.T) {
 	host := newAutoTestHost()
-	host.env["SSH_AUTH_SOCK"] = socket
+	host.env["SSH_AUTH_SOCK"] = "/tmp/host-agent.sock"
+	host.stats["/tmp/host-agent.sock"] = autoFileInfo{name: "host-agent.sock", mode: fs.ModeSocket | 0o600}
 
 	got, err := setupSSHAgent(host, AgentClaude, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != socket {
-		t.Fatalf("setupSSHAgent = %q, want %q", got, socket)
+	if got != "" {
+		t.Fatalf("setupSSHAgent = %q, want empty", got)
 	}
 	if len(host.commands) != 0 {
-		t.Fatalf("host agent reuse ran commands: %+v", host.commands)
-	}
-}
-
-func TestSetupSSHAgentIgnoresBogusHostSocket(t *testing.T) {
-	dir := t.TempDir()
-	regular := filepath.Join(dir, "regular")
-	if err := os.WriteFile(regular, []byte("not a socket"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	for _, socket := range []string{filepath.Join(dir, "missing.sock"), regular, dir} {
-		host := newAutoTestHost()
-		host.env["SSH_AUTH_SOCK"] = socket
-
-		got, err := setupSSHAgent(host, AgentClaude, nil)
-		if err != nil {
-			t.Fatalf("setupSSHAgent(%q): %v", socket, err)
-		}
-		if got != "" {
-			t.Fatalf("setupSSHAgent(%q) = %q, want empty", socket, got)
-		}
+		t.Fatalf("setupSSHAgent without keys ran commands: %+v", host.commands)
 	}
 }
 
 func TestSetupSSHAgentKeysFlowUnchanged(t *testing.T) {
 	host := newAutoTestHost()
-	host.env["SSH_AUTH_SOCK"] = "/tmp/host-agent.sock"
-	host.stats["/tmp/host-agent.sock"] = autoFileInfo{name: "host-agent.sock", mode: fs.ModeSocket | 0o600}
 	host.files["/home/u/.ssh/github"] = []byte("key")
 	host.outputs["ssh-agent -a /home/u/.ssh/opencode-agent.sock"] = "Agent pid 1\n"
 	host.outputs["ssh-add /home/u/.ssh/github"] = ""

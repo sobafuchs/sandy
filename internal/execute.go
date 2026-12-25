@@ -3,7 +3,6 @@ package sandy
 import (
 	"context"
 	"fmt"
-	"io/fs"
 	"path/filepath"
 	"strings"
 )
@@ -225,11 +224,6 @@ func isPathMount(source string) bool {
 
 func setupSSHAgent(host Host, agent Agent, keys []string) (string, error) {
 	if len(keys) == 0 {
-		if socket := host.Getenv("SSH_AUTH_SOCK"); socket != "" {
-			if info, err := host.Stat(socket); err == nil && !info.IsDir() && info.Mode()&fs.ModeSocket != 0 {
-				return socket, nil
-			}
-		}
 		return "", nil
 	}
 	home, err := host.HomeDir()
