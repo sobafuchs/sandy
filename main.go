@@ -24,7 +24,8 @@ func main() {
 		fmt.Printf("sandy version %s\n", currentVersion())
 		return
 	}
-	cfg, err := sandy.ParseArgs(os.Args[1:])
+	host := osHost{}
+	cfg, err := sandy.ResolveArgs(host, os.Args[1:])
 	if errors.Is(err, sandy.ErrHelp) {
 		fmt.Println(sandy.Usage)
 		return
@@ -35,7 +36,6 @@ func main() {
 		os.Exit(2)
 	}
 
-	host := osHost{}
 	engine, engineErr := newSDKEngine(host)
 	if engineErr != nil {
 		err = engineErr

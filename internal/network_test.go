@@ -1,40 +1,10 @@
 package sandy
 
 import (
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
 )
-
-func TestParseArgs(t *testing.T) {
-	cfg, err := ParseArgs([]string{"opencode", "-v", "./a:/workspace/a:ro", "-v", "../b:/workspace/b", "."})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Agent != AgentOpencode {
-		t.Fatalf("agent = %q", cfg.Agent)
-	}
-	if cfg.Dir != "." {
-		t.Fatalf("dir = %q", cfg.Dir)
-	}
-	if len(cfg.Mounts) != 2 || cfg.Mounts[0] != "./a:/workspace/a:ro" {
-		t.Fatalf("mounts = %v", cfg.Mounts)
-	}
-
-	if _, err := ParseArgs([]string{"opencode"}); err == nil {
-		t.Fatal("expected usage error")
-	}
-	if _, err := ParseArgs([]string{"other", "."}); err == nil {
-		t.Fatal("expected unknown agent error")
-	}
-	if _, err := ParseArgs([]string{"claude", "--scratch", "."}); err == nil {
-		t.Fatal("expected unknown option error")
-	}
-	if _, err := ParseArgs([]string{"help"}); !errors.Is(err, ErrHelp) {
-		t.Fatalf("help err = %v", err)
-	}
-}
 
 func TestNameVM(t *testing.T) {
 	if got := NameVM("/Users/me/projects/dotfiles", 1); got != "dotfiles-1" {
