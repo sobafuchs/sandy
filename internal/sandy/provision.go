@@ -64,17 +64,17 @@ func copyGuestFiles(ctx context.Context, host Host, sb Sandbox, agent Agent, ass
 		return err
 	}
 
-	home, err := host.HomeDir()
-	if err != nil {
-		return err
-	}
 	if gitConfig != "" {
 		if err := sb.WriteFile(ctx, "/etc/gitconfig", []byte(gitConfig)); err != nil {
 			return err
 		}
 	}
 	if includeAuth && agent == AgentOpencode {
-		authFile := filepath.Join(home, ".cache", "microsandbox", "opencode-auth.json")
+		cacheDir, err := CacheDir(host)
+		if err != nil {
+			return err
+		}
+		authFile := filepath.Join(cacheDir, "opencode-auth.json")
 		if info, statErr := host.Stat(authFile); statErr == nil && !info.IsDir() {
 			data, readErr := host.ReadFile(authFile)
 			if readErr != nil {

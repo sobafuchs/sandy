@@ -66,12 +66,8 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		return err
 	}
 
-	home, err := host.HomeDir()
-	if err != nil {
-		return err
-	}
 	if cfg.Agent == AgentOpencode {
-		prepareOpencodeAuth(ctx, host, home)
+		prepareOpencodeAuth(ctx, host)
 	}
 
 	claim, inherited, err := claimFromEnv(host)
@@ -83,7 +79,11 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		if cfg.Agent == AgentOpencode {
 			opencodePortCheck = OpencodeGuestPort
 		}
-		bridgeRoot := filepath.Join(home, ".cache", "microsandbox", "plannotator-browser")
+		cacheDir, err := CacheDir(host)
+		if err != nil {
+			return err
+		}
+		bridgeRoot := filepath.Join(cacheDir, "plannotator-browser")
 		claim, err = ClaimPort(host, bridgeRoot, opencodePortCheck)
 		if err != nil {
 			return err
@@ -247,8 +247,11 @@ func expandHome(home, path string) string {
 }
 
 // prepareOpencodeAuth exports host OpenCode auth into the cache file the VM imports.
-func prepareOpencodeAuth(ctx context.Context, host Host, home string) {
-	cacheDir := filepath.Join(home, ".cache", "microsandbox")
+func prepareOpencodeAuth(ctx context.Context, host Host) {
+	cacheDir, err := CacheDir(host)
+	if err != nil {
+		return
+	}
 	authFile := filepath.Join(cacheDir, "opencode-auth.json")
 	if _, err := host.LookPath("opencode"); err != nil {
 		return

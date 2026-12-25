@@ -75,11 +75,11 @@ func runSandboxed(host sandy.Host, cfg sandy.Config) error {
 	if err != nil {
 		return err
 	}
-	home, err := host.HomeDir()
+	cacheDir, err := sandy.CacheDir(host)
 	if err != nil {
 		return err
 	}
-	bridgeRoot := filepath.Join(home, ".cache", "microsandbox", "plannotator-browser")
+	bridgeRoot := filepath.Join(cacheDir, "plannotator-browser")
 	opencodePortCheck := 0
 	if cfg.Agent == sandy.AgentOpencode {
 		opencodePortCheck = sandy.OpencodeGuestPort

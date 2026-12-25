@@ -9,14 +9,26 @@ import (
 //go:embed assets
 var assetsFS embed.FS
 
-// AssetsDir writes the embedded VM config to a cache folder and returns its path.
-// The VM-side files (network rules, sandbox profile, presenter) are read from there.
-func AssetsDir(host Host) (string, error) {
+// CacheDir is $XDG_CACHE_HOME/microsandbox, or ~/.cache/microsandbox.
+func CacheDir(host Host) (string, error) {
+	if xdg := host.Getenv("XDG_CACHE_HOME"); xdg != "" {
+		return filepath.Join(xdg, "microsandbox"), nil
+	}
 	home, err := host.HomeDir()
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(home, ".cache", "microsandbox", "sandy")
+	return filepath.Join(home, ".cache", "microsandbox"), nil
+}
+
+// AssetsDir writes the embedded VM config to a cache folder and returns its path.
+// The VM-side files (network rules, sandbox profile, presenter) are read from there.
+func AssetsDir(host Host) (string, error) {
+	cacheDir, err := CacheDir(host)
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(cacheDir, "sandy")
 	if err := host.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}

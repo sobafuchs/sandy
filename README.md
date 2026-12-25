@@ -25,7 +25,7 @@ The CLI uses the microsandbox Go SDK (`github.com/superradcompany/microsandbox/s
 
 ## Configuration
 
-Configuration lives in `$XDG_CONFIG_HOME/sandy/config.toml` (or `~/.config/sandy/config.toml`). If the file is absent, built-in defaults are used.
+Configuration lives in `$XDG_CONFIG_HOME/sandy/config.toml` (or `~/.config/sandy/config.toml`). If the file is absent, built-in defaults are used. Runtime cache state lives in `$XDG_CACHE_HOME/microsandbox` (or `~/.cache/microsandbox`).
 
 ```toml
 [agents]

@@ -57,11 +57,11 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 	}
 	fingerprint := agentBaseFingerprint(image, agents, tools, string(presenterData))
 
-	home, err := host.HomeDir()
+	cacheDir, err := CacheDir(host)
 	if err != nil {
 		return err
 	}
-	stamp := filepath.Join(home, ".cache", "microsandbox", baseName()+".sha256")
+	stamp := filepath.Join(cacheDir, baseName()+".sha256")
 
 	if data, err := host.ReadFile(stamp); err == nil && strings.TrimSpace(string(data)) == fingerprint {
 		if exists, existsErr := engine.SnapshotExists(ctx, baseName()); existsErr == nil && exists {
