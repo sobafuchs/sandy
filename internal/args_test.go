@@ -389,6 +389,13 @@ func (e *lastAgentTestEngine) SnapshotExists(context.Context, string) (bool, err
 
 func (e *lastAgentTestEngine) RemoveSnapshotGroup(context.Context, string) error { return nil }
 
+// Kept for forward compatibility with clean's extended Engine interface.
+func (e *lastAgentTestEngine) RuntimeInstalled() bool { return false }
+func (e *lastAgentTestEngine) ListSandboxNames(context.Context) ([]string, error) {
+	return nil, nil
+}
+func (e *lastAgentTestEngine) RemoveSandbox(context.Context, string) error { return nil }
+
 func TestExecuteRecordsLastAgentOnlyOnSuccessfulLaunch(t *testing.T) {
 	lastAgentPath := filepath.Join("/home/u", ".cache", "sandy", "last-agent")
 	tests := []struct {

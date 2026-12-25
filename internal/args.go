@@ -98,7 +98,10 @@ func parseAgent(s string) (Agent, bool) {
 // dir. With no usable history it returns ErrHelp so callers print Usage.
 func ResolveArgs(host Host, args []string) (Config, error) {
 	cfg, err := ParseArgs(args)
-	if err != nil || cfg.Agent != "" {
+	// Launch configs always carry a Dir; non-launch commands parse with an
+	// empty Dir and must not trigger last-agent resolution (ErrHelp on a
+	// machine with no history).
+	if err != nil || cfg.Agent != "" || cfg.Dir == "" {
 		return cfg, err
 	}
 	agent, err := readLastAgent(host)
