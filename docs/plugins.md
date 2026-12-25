@@ -155,8 +155,14 @@ import sys
 action = sys.argv[1]
 json.load(sys.stdin)  # consume the context
 
-if action in ("base", "provision"):
-    # Nothing to install in the base snapshot or provisioning VM.
+if action == "base":
+    # Install the AWS CLI into the shared agent-base snapshot.
+    print(json.dumps({
+        "script": "\nmise use -g --yes awscli@2\nmise reshim",
+        "tools": ["aws"],
+    }))
+elif action == "provision":
+    # Nothing needed in the per-agent provisioning VM.
     print("{}")
 elif action == "launch":
     aws_dir = os.path.join(os.path.expanduser("~"), ".aws")
@@ -188,12 +194,14 @@ Then make it executable:
 chmod +x ~/bin/sandy-aws
 ```
 
-Now `sandy claude .` / `sandy opencode .` will:
+Now the plugin:
 
-- set `AWS_PROFILE` inside the sandbox to `$SANDY_AWS_PROFILE`, else your host `$AWS_PROFILE`, else `default`;
-- bind-mount your host `~/.aws` directory read-only at `/root/.aws`, so profile config and credentials are available inside the VM.
+- installs the AWS CLI (`aws`) into the shared `agent-base` snapshot during `base`;
+- sets `AWS_PROFILE` inside the sandbox during `launch` to `$SANDY_AWS_PROFILE`, else your host `$AWS_PROFILE`, else `default`;
+- bind-mounts your host `~/.aws` directory read-only at `/root/.aws`, so profile config and credentials are available inside the VM;
+- returns `{}` from `provision` because nothing needs to be written to the persistent agent volumes.
 
-`base` and `provision` return `{}` because this plugin doesn't need to install anything into the shared snapshot or persistent agent volumes. All of its work is per-launch, so it belongs in `launch`.
+Because `base` contributes the `aws` tool and an install script, changing it invalidates the base fingerprint and rebuilds the snapshot; the CLI is then available in both Claude and OpenCode sandboxes.
 
 Note that mounting `~/.aws` exposes your credentials to the sandbox. Use a scoped profile and only enable the plugin when you trust the agent/project. If you prefer a static copy instead of a live mount, return the config/credentials contents via launch `files` (base64-encoded) instead.
 
