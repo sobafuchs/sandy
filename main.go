@@ -19,13 +19,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "version" || os.Args[1] == "--version") {
+		fmt.Printf("sandy version %s\n", currentVersion())
+		return
+	}
 	cfg, err := sandy.ParseArgs(os.Args[1:])
 	if errors.Is(err, sandy.ErrHelp) {
 		fmt.Println(sandy.Usage)
-		return
-	}
-	if errors.Is(err, sandy.ErrVersion) {
-		fmt.Printf("sandy version %s\n", currentVersion())
 		return
 	}
 	if err != nil {

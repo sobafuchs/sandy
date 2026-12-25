@@ -17,10 +17,7 @@ const Usage = `usage: sandy {opencode|claude} [-v SOURCE:DEST[:OPTIONS]]... DIR
        sandy version
        sandy help`
 
-var (
-	ErrHelp    = errors.New("help requested")
-	ErrVersion = errors.New("version requested")
-)
+var ErrHelp = errors.New("help requested")
 
 type Config struct {
 	Agent  Agent
@@ -35,9 +32,6 @@ func ParseArgs(args []string) (Config, error) {
 
 	if len(args) == 1 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help") {
 		return cfg, ErrHelp
-	}
-	if len(args) == 1 && (args[0] == "version" || args[0] == "--version") {
-		return cfg, ErrVersion
 	}
 
 	for i := 0; i < len(args); i++ {
