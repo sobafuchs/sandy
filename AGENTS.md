@@ -35,5 +35,11 @@ in microVMs. It is built on microsandbox.
 ## Git
 
 - Always create branches in git worktrees under `.worktrees/`.
+- After `git worktree add`, rewrite both worktree pointers to relative paths:
+  `.worktrees/<name>/.git` should contain
+  `gitdir: ../../.git/worktrees/<name>` and
+  `.git/worktrees/<name>/gitdir` should contain `.worktrees/<name>/.git`.
+  Otherwise Git writes the sandbox's absolute `/workspace` paths, which are
+  broken on the host.
 - Use concise commit messages; explain non-obvious decisions in the commit body rather
   than in code comments.
