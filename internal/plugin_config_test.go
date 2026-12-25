@@ -36,6 +36,10 @@ func (h *contributionTestHost) PortInUse(int) bool { return false }
 
 func (h *contributionTestHost) Sleep(time.Duration) {}
 
+func (h *contributionTestHost) Platform() (string, string) { return "linux", "amd64" }
+
+func (h *contributionTestHost) KVM() (bool, bool) { return true, true }
+
 func TestPluginsDisabledByDefault(t *testing.T) {
 	settings, err := DefaultSettings()
 	if err != nil {
