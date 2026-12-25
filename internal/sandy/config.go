@@ -167,9 +167,10 @@ func sandboxArgs(host Host, profile string, agent Agent, assetsDir string) ([]st
 		v.GitConfig = gitConfigPath(home, profile)
 	}
 	if profile == ProfileWork {
-		workMd := filepath.Join(home, ".local", "share", "sandy", "claude", "CLAUDE.work.md")
-		if info, err := host.Stat(workMd); err == nil && !info.IsDir() {
-			v.WorkMd = workMd
+		if workMd, err := workMdPath(host); err == nil {
+			if info, statErr := host.Stat(workMd); statErr == nil && !info.IsDir() {
+				v.WorkMd = workMd
+			}
 		}
 	}
 	return v.sandboxArgs(), nil
@@ -181,6 +182,26 @@ func gitConfigPath(home, profile string) string {
 		name = "gitconfig-work"
 	}
 	return filepath.Join(home, ".config", "sandy", name)
+}
+
+// claudeConfigDir uses CLAUDE_CONFIG_DIR when exported, else ~/.claude.
+func claudeConfigDir(host Host) (string, error) {
+	if dir := host.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
+		return dir, nil
+	}
+	home, err := host.HomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".claude"), nil
+}
+
+func workMdPath(host Host) (string, error) {
+	dir, err := claudeConfigDir(host)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "CLAUDE.work.md"), nil
 }
 
 // MountUnderWorkspace returns mounts whose destination sits inside /workspace.

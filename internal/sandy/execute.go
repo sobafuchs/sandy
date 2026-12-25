@@ -101,9 +101,10 @@ func Execute(ctx context.Context, cfg Config, host Host) error {
 		vm.GitConfig = gitConfigPath(home, profile)
 	}
 	if profile == ProfileWork {
-		workMd := filepath.Join(home, ".local", "share", "sandy", "claude", "CLAUDE.work.md")
-		if info, err := host.Stat(workMd); err == nil && !info.IsDir() {
-			vm.WorkMd = workMd
+		if workMd, err := workMdPath(host); err == nil {
+			if info, statErr := host.Stat(workMd); statErr == nil && !info.IsDir() {
+				vm.WorkMd = workMd
+			}
 		}
 	}
 
