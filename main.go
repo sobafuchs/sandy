@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"sandy/internal"
+	"github.com/sobafuchs/sandy/internal"
 )
 
 func main() {

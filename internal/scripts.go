@@ -8,8 +8,6 @@ export DEBIAN_FRONTEND=noninteractive
 export DEBCONF_NONINTERACTIVE_SEEN=true
 
 mise use -g --yes "node@$SANDY_NODE_VERSION" "python@$SANDY_PYTHON_VERSION" "go@$SANDY_GO_VERSION"
-# psql + server binaries; nothing is started
-mise use -g --yes "github:theseus-rs/postgresql-binaries@$SANDY_POSTGRESQL_VERSION"
 mise reshim
 
 for agent in $SANDY_AGENTS; do
@@ -56,7 +54,7 @@ chmod 0755 /root/.local/bin/plannotator-presenter`
 
 const claudeProvision = `export PATH="/root/.local/bin:/root/.npm-global/bin:/root/go/bin:/mise/shims:$PATH"
 
-for tool in node go python3 psql claude plannotator; do
+for tool in node go python3 claude plannotator; do
   command -v "$tool" >/dev/null || { echo "error: $tool is missing from agent-base" >&2; exit 1; }
 done
 

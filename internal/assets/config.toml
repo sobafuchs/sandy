@@ -15,13 +15,12 @@ memory = "4G"
 image = "jdxcode/mise:2026.12.16-debian"
 
 # Tool versions installed in the base snapshot. Use a range for the latest
-# compatible release, or pin an exact version if needed. When [tools] is set it
-# replaces the default table, so all entries are required.
+# compatible release, or pin an exact version if needed. Individual entries
+# override the built-in defaults; omitted entries keep their defaults.
 [tools]
 node = "24"
 python = "3.15"
 go = "1.27"
-postgresql = "17"
 claude = "2"
 opencode = "2"
 

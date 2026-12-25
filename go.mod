@@ -1,4 +1,4 @@
-module sandy
+module github.com/sobafuchs/sandy
 
 go 1.27
 
