@@ -98,3 +98,7 @@ See [docs/architecture.md](docs/architecture.md) for the [architecture diagram](
       '--'    '--'    /
             .-'''-..-'
 ```
+
+## License
+
+MIT
