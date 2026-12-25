@@ -7,20 +7,53 @@ import (
 	"time"
 )
 
-// ProvisionAgent installs the agent's plugins and config into its named volumes.
-func ProvisionAgent(ctx context.Context, host Host, engine Engine, agent Agent, assetsDir, gitConfig string, resources ResourcesSettings, plugins []Plugin) error {
+type provisionPlan struct {
+	restoreSpec RestoreSpec
+	script      string
+	files       []GuestFile
+}
+
+func collectProvisionContributions(plugins []Plugin, agent Agent, assetsDir string) ([]ProvisionContribution, error) {
 	contributions := make([]ProvisionContribution, 0, len(plugins))
 	for _, plugin := range plugins {
 		contribution, err := plugin.Provision(agent, assetsDir)
 		if err != nil {
-			return err
+			return nil, fmt.Errorf("plugin %s provisioning: %w", plugin.Name(), err)
 		}
 		contributions = append(contributions, contribution)
 	}
+	return contributions, nil
+}
 
-	spec := provisionRestoreSpec(agent, resources, contributions)
+func buildProvisionPlan(agent Agent, resources ResourcesSettings, plugins []Plugin, assetsDir string) (provisionPlan, error) {
+	contributions, err := collectProvisionContributions(plugins, agent, assetsDir)
+	if err != nil {
+		return provisionPlan{}, err
+	}
+	script := provisionScript(agent)
+	var files []GuestFile
+	for _, contribution := range contributions {
+		if contribution.Script != "" {
+			script += "\n\n" + contribution.Script
+		}
+		files = append(files, contribution.Files...)
+	}
+	return provisionPlan{
+		restoreSpec: provisionRestoreSpec(agent, resources, contributions),
+		script:      script,
+		files:       files,
+	}, nil
+}
+
+// ProvisionAgent installs the agent's plugins and config into its named volumes.
+func ProvisionAgent(ctx context.Context, host Host, engine Engine, agent Agent, assetsDir, gitConfig string, resources ResourcesSettings, plugins []Plugin) error {
+	plan, err := buildProvisionPlan(agent, resources, plugins, assetsDir)
+	if err != nil {
+		return err
+	}
+
 	name := fmt.Sprintf("sandy-provision-%d", time.Now().UnixNano())
-	sb, err := engine.SpawnSandbox(ctx, baseName(), name, spec)
+	sb, err := engine.SpawnSandbox(ctx, baseName(), name, plan.restoreSpec)
 	if err != nil {
 		return fmt.Errorf("%s setup failed, rerun this command: %w", agentTitle(agent), err)
 	}
@@ -29,22 +62,12 @@ func ProvisionAgent(ctx context.Context, host Host, engine Engine, agent Agent, 
 		_ = sb.Close()
 	}()
 
-	var pluginFiles []GuestFile
-	for _, contribution := range contributions {
-		pluginFiles = append(pluginFiles, contribution.Files...)
-	}
-	if err := copyGuestFiles(ctx, host, sb, agent, gitConfig, false, pluginFiles); err != nil {
+	if err := copyGuestFiles(ctx, host, sb, agent, gitConfig, false, plan.files); err != nil {
 		return fmt.Errorf("%s setup failed, rerun this command: %w", agentTitle(agent), err)
 	}
 
 	host.Printf("Setting up %s...\n", agentTitle(agent))
-	script := provisionScript(agent)
-	for _, contribution := range contributions {
-		if contribution.Script != "" {
-			script += "\n\n" + contribution.Script
-		}
-	}
-	code, err := sb.RunScript(ctx, script, func(s string) { host.Printf("%s", s) }, func(s string) { host.PrintfErr("%s", s) })
+	code, err := sb.RunScript(ctx, plan.script, func(s string) { host.Printf("%s", s) }, func(s string) { host.PrintfErr("%s", s) })
 	if err != nil || code != 0 {
 		return fmt.Errorf("%s setup failed, rerun this command", agentTitle(agent))
 	}
