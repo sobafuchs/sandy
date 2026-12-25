@@ -29,8 +29,11 @@ func TestRestoreSpecClaude(t *testing.T) {
 	if len(spec.Vsock) != 1 || spec.Vsock[0] != (VsockSpec{HostSocket: "/home/u/.ssh/sandbox-agent.sock", Port: 3552}) {
 		t.Fatalf("vsock = %+v", spec.Vsock)
 	}
-	if spec.Env["PLANNOTATOR_PORT"] != "19432" || spec.Env["IS_SANDBOX"] != "1" || spec.Env["GOPRIVATE"] != "gitlab.com/organization/*" {
+	if spec.Env["PLANNOTATOR_PORT"] != "19432" || spec.Env["IS_SANDBOX"] != "1" {
 		t.Fatalf("env = %+v", spec.Env)
+	}
+	if _, ok := spec.Env["GOPRIVATE"]; ok {
+		t.Fatal("unexpected GOPRIVATE env")
 	}
 	if m := spec.Mounts["/workspace"]; m.Kind != MountBind || m.Source != "/host/dotfiles" {
 		t.Fatalf("workspace mount = %+v", m)

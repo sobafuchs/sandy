@@ -81,12 +81,6 @@ func sandboxEnv(profile string, agent Agent) map[string]string {
 	if agent == AgentClaude {
 		env["CLAUDE_CONFIG_DIR"] = "/root/.claude"
 		env["IS_SANDBOX"] = "1"
-		if profile == ProfileWork {
-			env["GOPRIVATE"] = "gitlab.com/organization/*"
-			env["GIT_CONFIG_COUNT"] = "1"
-			env["GIT_CONFIG_KEY_0"] = "url.git@gitlab.com:organization/.insteadOf"
-			env["GIT_CONFIG_VALUE_0"] = "https://gitlab.com/organization/"
-		}
 	}
 	return env
 }
