@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -35,18 +36,64 @@ func toolsFingerprint(tools ToolsSettings) string {
 	}, "\n")
 }
 
-func agentBaseFingerprint(image string, agents []Agent, tools ToolsSettings, bootstrap string, files []GuestFile) string {
+type pluginBaseContribution struct {
+	plugin string
+	BaseContribution
+}
+
+func collectBaseContributions(plugins []Plugin, assetsDir string) ([]pluginBaseContribution, error) {
+	contributions := make([]pluginBaseContribution, 0, len(plugins))
+	for _, plugin := range plugins {
+		contribution, err := plugin.Base(assetsDir)
+		if err != nil {
+			return nil, fmt.Errorf("plugin %s base setup: %w", plugin.Name(), err)
+		}
+		contributions = append(contributions, pluginBaseContribution{
+			plugin:           plugin.Name(),
+			BaseContribution: contribution,
+		})
+	}
+	return contributions, nil
+}
+
+func writeFingerprintField(content *strings.Builder, name, value string) {
+	fmt.Fprintf(content, "%s:%d:", name, len(value))
+	content.WriteString(value)
+	content.WriteByte('\n')
+}
+
+func agentBaseFingerprint(image string, agents []Agent, tools ToolsSettings, contributions []pluginBaseContribution) string {
 	var content strings.Builder
-	content.WriteString(image)
-	content.WriteString("\n")
-	content.WriteString(strings.Join(sortedAgentNames(agents), " "))
-	content.WriteString("\n")
-	content.WriteString(bootstrap)
-	content.WriteString("\n")
-	content.WriteString(toolsFingerprint(tools))
-	for _, file := range files {
-		content.WriteString("\n")
-		content.WriteString(strings.TrimRight(string(file.Data), "\n"))
+	writeFingerprintField(&content, "image", image)
+	writeFingerprintField(&content, "agents", strings.Join(sortedAgentNames(agents), "\n"))
+	writeFingerprintField(&content, "bootstrap", agentBaseBootstrap)
+	writeFingerprintField(&content, "tools", toolsFingerprint(tools))
+	writeFingerprintField(&content, "plugins", strconv.Itoa(len(contributions)))
+	for _, contribution := range contributions {
+		writeFingerprintField(&content, "plugin-name", contribution.plugin)
+		writeFingerprintField(&content, "plugin-script", contribution.Script)
+
+		envKeys := make([]string, 0, len(contribution.Env))
+		for key := range contribution.Env {
+			envKeys = append(envKeys, key)
+		}
+		sort.Strings(envKeys)
+		writeFingerprintField(&content, "plugin-env-count", strconv.Itoa(len(envKeys)))
+		for _, key := range envKeys {
+			writeFingerprintField(&content, "plugin-env-key", key)
+			writeFingerprintField(&content, "plugin-env-value", contribution.Env[key])
+		}
+
+		writeFingerprintField(&content, "plugin-tools-count", strconv.Itoa(len(contribution.Tools)))
+		for _, tool := range contribution.Tools {
+			writeFingerprintField(&content, "plugin-tool", tool)
+		}
+
+		writeFingerprintField(&content, "plugin-files-count", strconv.Itoa(len(contribution.Files)))
+		for _, file := range contribution.Files {
+			writeFingerprintField(&content, "plugin-file-path", file.Path)
+			writeFingerprintField(&content, "plugin-file-data", string(file.Data))
+		}
 	}
 	sum := sha256.Sum256([]byte(content.String()))
 	return hex.EncodeToString(sum[:])
@@ -61,21 +108,19 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 	if len(agents) == 0 {
 		return errors.New("no agents enabled in config.toml")
 	}
-	contributions := make([]BaseContribution, 0, len(plugins))
-	for _, plugin := range plugins {
-		contribution, err := plugin.Base(assetsDir)
-		if err != nil {
-			return err
-		}
-		contributions = append(contributions, contribution)
+	contributions, err := collectBaseContributions(plugins, assetsDir)
+	if err != nil {
+		return err
 	}
 	bootstrap := agentBaseBootstrap
 	var files []GuestFile
+	var pluginTools []string
 	for _, contribution := range contributions {
 		bootstrap += contribution.Script
 		files = append(files, contribution.Files...)
+		pluginTools = append(pluginTools, contribution.Tools...)
 	}
-	fingerprint := agentBaseFingerprint(image, agents, tools, bootstrap, files)
+	fingerprint := agentBaseFingerprint(image, agents, tools, contributions)
 
 	cacheDir, err := CacheDir(host)
 	if err != nil {
@@ -139,10 +184,7 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 		}
 	}
 
-	verifyTools := []string{"node", "go", "python3"}
-	for _, contribution := range contributions {
-		verifyTools = append(verifyTools, contribution.Tools...)
-	}
+	verifyTools := append([]string{"node", "go", "python3"}, pluginTools...)
 	cliTools := strings.Join(sortedAgentNames(agents), " ")
 	verify := fmt.Sprintf("\nprintf '%%s\\n' '%s' > /etc/agent-base-version\nfor tool in %s %s; do\n  command -v $tool >/dev/null || { echo \"error: $tool is missing after agent-base setup\" >&2; exit 1; }\ndone", fingerprint, strings.Join(verifyTools, " "), cliTools)
 
