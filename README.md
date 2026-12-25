@@ -1,3 +1,5 @@
+<img src="docs/sandy.svg" width="160" alt="Sandy mascot">
+
 # sandy
 
 sandy is a works-out-of-the-box stupidly simple microsandbox environment designed for your AI agents. sandy prioritizes simplicity over
@@ -73,10 +75,6 @@ keys = ["~/.ssh/github", "~/.ssh/gitlab"]
 sandy builds one warm `agent-base` snapshot and restores a fresh sandbox from it for each launch, layering the project, mounts, auth, network rules and agent state on top. Secret-file blocking (`.env` / `app.env`) is currently macOS-only via `sandbox-exec`; Linux launches skip that host guard. Keeping a single shared `agent-base` snapshot (rather than one per agent/config) is an intentional shortcut to keep things simple for now; changing `[base]`, `[agents]`, or `[tools]` rebuilds it.
 
 See [docs/architecture.md](docs/architecture.md) for the [architecture diagram](docs/architecture.svg) and the snapshot/sandbox lifecycle.
-
-## Mascot
-
-![Sandy](docs/sandy.svg)
 
 ## License
 
