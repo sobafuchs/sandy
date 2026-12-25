@@ -105,7 +105,7 @@ image = "debian:bookworm"
 
 [network]
 strict = true
-allow = ["example.com:tcp:443"]
+allow = ["example.com:tcp:443", "github.com:tcp:443"]
 
 [ssh]
 keys = ["~/.ssh/github", "~/.ssh/work"]
@@ -119,7 +119,10 @@ keys = ["~/.ssh/github", "~/.ssh/work"]
 	if !settings.Network.Strict {
 		t.Fatal("expected strict true override")
 	}
-	if len(settings.Network.Allow) != 1 || settings.Network.Allow[0] != "example.com:tcp:443" {
+	if len(settings.Network.Allow) != len(defaults.Network.Allow)+1 {
+		t.Fatalf("allow = %+v", settings.Network.Allow)
+	}
+	if settings.Network.Allow[len(settings.Network.Allow)-1] != "example.com:tcp:443" {
 		t.Fatalf("allow = %+v", settings.Network.Allow)
 	}
 	if settings.Network.Policy != "public" {

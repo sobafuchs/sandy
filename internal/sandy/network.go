@@ -128,7 +128,18 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 		settings.Network.Strict = *raw.Network.Strict
 	}
 	if raw.Network.Allow != nil {
-		settings.Network.Allow = append([]string{}, (*raw.Network.Allow)...)
+		merged := append([]string{}, settings.Network.Allow...)
+		seen := make(map[string]bool, len(merged))
+		for _, entry := range merged {
+			seen[entry] = true
+		}
+		for _, entry := range *raw.Network.Allow {
+			if !seen[entry] {
+				merged = append(merged, entry)
+				seen[entry] = true
+			}
+		}
+		settings.Network.Allow = merged
 	}
 	if raw.SSH.Keys != nil {
 		settings.SSH.Keys = append([]string{}, (*raw.SSH.Keys)...)
