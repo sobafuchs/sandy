@@ -15,7 +15,12 @@ type NetworkSettings struct {
 	Allow  []string
 }
 
+type BaseSettings struct {
+	Image string
+}
+
 type Settings struct {
+	Base    BaseSettings
 	Network NetworkSettings
 }
 
@@ -36,6 +41,9 @@ type PolicyRule struct {
 }
 
 type tomlConfig struct {
+	Base struct {
+		Image string `toml:"image"`
+	} `toml:"base"`
 	Network struct {
 		Policy string    `toml:"policy"`
 		Strict *bool     `toml:"strict"`
@@ -87,6 +95,9 @@ func ConfigFilePath(host Host) (string, error) {
 
 func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 	settings := Settings{
+		Base: BaseSettings{
+			Image: defaultAgentBaseImage,
+		},
 		Network: NetworkSettings{
 			Policy: "public",
 			Strict: false,
@@ -98,6 +109,9 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 	var raw tomlConfig
 	if err := toml.Unmarshal(data, &raw); err != nil {
 		return Settings{}, err
+	}
+	if raw.Base.Image != "" {
+		settings.Base.Image = raw.Base.Image
 	}
 	if raw.Network.Policy != "" {
 		settings.Network.Policy = raw.Network.Policy

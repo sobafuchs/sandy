@@ -25,17 +25,18 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		return err
 	}
 
-	if err := EnsureAgentBase(ctx, host, engine, profile, assetsDir); err != nil {
+	settings, err := LoadSettings(host)
+	if err != nil {
+		return err
+	}
+
+	if err := EnsureAgentBase(ctx, host, engine, profile, settings.Base.Image, assetsDir); err != nil {
 		return err
 	}
 	if err := ProvisionAgent(ctx, host, engine, profile, cfg.Agent, assetsDir); err != nil {
 		return err
 	}
 
-	settings, err := LoadSettings(host)
-	if err != nil {
-		return err
-	}
 	networkYAML, err := settings.NetworkYAML()
 	if err != nil {
 		return err

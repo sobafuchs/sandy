@@ -25,9 +25,12 @@ The CLI uses the microsandbox Go SDK (`github.com/superradcompany/microsandbox/s
 
 ## Configuration
 
-The network allowlist lives in `$XDG_CONFIG_HOME/sandy/config.toml` (or `~/.config/sandy/config.toml`). If the file is absent, built-in defaults are used.
+Configuration lives in `$XDG_CONFIG_HOME/sandy/config.toml` (or `~/.config/sandy/config.toml`). If the file is absent, built-in defaults are used.
 
 ```toml
+[base]
+image = "jdxcode/mise:2026.12.16-debian"
+
 [network]
 policy = "public"
 strict = false
@@ -38,7 +41,7 @@ allow = [
 ]
 ```
 
-Entries use the microsandbox syntax: `"host"`, `"*.host"` (includes the host itself), or `"host:tcp:port"`.
+`base.image` controls the image used to build the shared `agent-base-<profile>` snapshot; it defaults to `jdxcode/mise:2026.12.16-debian`. Network entries use the microsandbox syntax: `"host"`, `"*.host"` (includes the host itself), or `"host:tcp:port"`.
 
 ## Architecture
 

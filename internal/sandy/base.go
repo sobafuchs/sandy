@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const agentBaseImage = "jdxcode/mise:2026.12.16-debian"
+const defaultAgentBaseImage = "jdxcode/mise:2026.12.16-debian"
 
 func baseName(profile string) string { return "agent-base-" + profile }
 
@@ -22,20 +22,23 @@ func agentCLI(profile string) string {
 	return "opencode"
 }
 
-func agentBaseFingerprint(profile, presenter string) string {
-	content := profile + "\n" + agentBaseImage + "\n" + agentBaseBootstrap + "\n" + strings.TrimRight(presenter, "\n")
+func agentBaseFingerprint(profile, image, presenter string) string {
+	content := profile + "\n" + image + "\n" + agentBaseBootstrap + "\n" + strings.TrimRight(presenter, "\n")
 	sum := sha256.Sum256([]byte(content))
 	return hex.EncodeToString(sum[:])
 }
 
 // EnsureAgentBase builds the warm snapshot shared by every VM, or reuses it when
 // the fingerprint matches the version recorded in the guest.
-func EnsureAgentBase(ctx context.Context, host Host, engine Engine, profile, assetsDir string) error {
+func EnsureAgentBase(ctx context.Context, host Host, engine Engine, profile, image, assetsDir string) error {
+	if image == "" {
+		image = defaultAgentBaseImage
+	}
 	presenterData, err := host.ReadFile(filepath.Join(assetsDir, "plannotator-presenter.sh"))
 	if err != nil {
 		return err
 	}
-	fingerprint := agentBaseFingerprint(profile, string(presenterData))
+	fingerprint := agentBaseFingerprint(profile, image, string(presenterData))
 
 	home, err := host.HomeDir()
 	if err != nil {
@@ -60,7 +63,7 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, profile, ass
 
 	buildName := "agent-base-build"
 	build, err := engine.CreateSandbox(ctx, buildName, SandboxSpec{
-		Image:      agentBaseImage,
+		Image:      image,
 		CPUs:       2,
 		MemoryMiB:  2048,
 		Restricted: true,

@@ -80,6 +80,9 @@ func TestDefaultSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if settings.Base.Image != defaultAgentBaseImage {
+		t.Fatalf("base image = %q", settings.Base.Image)
+	}
 	if settings.Network.Policy != "public" || settings.Network.Strict {
 		t.Fatalf("network = %+v", settings.Network)
 	}
@@ -95,12 +98,18 @@ func TestParseSettingsOverride(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings, err := parseSettings([]byte(`
+[base]
+image = "debian:bookworm"
+
 [network]
 strict = true
 allow = ["example.com:tcp:443"]
 `), &defaults)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if settings.Base.Image != "debian:bookworm" {
+		t.Fatalf("base image = %q", settings.Base.Image)
 	}
 	if !settings.Network.Strict {
 		t.Fatal("expected strict true override")

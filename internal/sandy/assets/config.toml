@@ -1,6 +1,10 @@
 # sandy configuration. This file is optional; built-in defaults are used when absent.
 # Default path: $XDG_CONFIG_HOME/sandy/config.toml or ~/.config/sandy/config.toml
 #
+# Base image used to build the shared agent-base snapshot.
+[base]
+image = "jdxcode/mise:2026.12.16-debian"
+
 # Network allowlist entries follow the microsandbox format:
 #   "host", "*.host" (includes the host itself), or "host:tcp:port"
 
