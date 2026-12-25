@@ -3,6 +3,7 @@ package sandy
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
 )
@@ -41,7 +42,7 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 	if err := EnsureAgentBase(ctx, host, engine, settings.Base.Image, settings.Agents.Enabled, settings.Tools, settings.Resources, assetsDir, plugins); err != nil {
 		return err
 	}
-	gitConfig, err := loadGitConfig(host, settings.Git.Config)
+	gitConfig, err := loadGitConfig(ctx, host, settings.Git.Config)
 	if err != nil {
 		return err
 	}
@@ -224,6 +225,11 @@ func isPathMount(source string) bool {
 
 func setupSSHAgent(host Host, agent Agent, keys []string) (string, error) {
 	if len(keys) == 0 {
+		if socket := host.Getenv("SSH_AUTH_SOCK"); socket != "" {
+			if info, err := host.Stat(socket); err == nil && !info.IsDir() && info.Mode()&fs.ModeSocket != 0 {
+				return socket, nil
+			}
+		}
 		return "", nil
 	}
 	home, err := host.HomeDir()
@@ -283,14 +289,18 @@ func expandHome(home, path string) string {
 	return path
 }
 
+const noOpencodeAuthHint = "No host OpenCode auth found; first login happens inside the sandbox and persists.\n"
+
 // prepareOpencodeAuth exports host OpenCode auth into the cache file the VM imports.
 func prepareOpencodeAuth(ctx context.Context, host Host) {
 	cacheDir, err := CacheDir(host)
 	if err != nil {
+		host.Printf("%s", noOpencodeAuthHint)
 		return
 	}
 	authFile := filepath.Join(cacheDir, "opencode-auth.json")
 	if _, err := host.LookPath("opencode"); err != nil {
+		host.Printf("%s", noOpencodeAuthHint)
 		return
 	}
 	var auth string
@@ -302,7 +312,13 @@ func prepareOpencodeAuth(ctx context.Context, host Host) {
 		_ = host.WriteFile(authFile, []byte(auth+"\n"), 0o600)
 		return
 	}
-	if info, err := host.Stat(authFile); err != nil || info.Size() == 0 {
-		_ = host.WriteFile(authFile, []byte("[]\n"), 0o600)
+	if info, err := host.Stat(authFile); err == nil && info.Size() > int64(len("[]\n")) {
+		if data, err := host.ReadFile(authFile); err == nil && strings.Contains(string(data), `"integrationID"`) {
+			return
+		}
+		host.Printf("%s", noOpencodeAuthHint)
+		return
 	}
+	_ = host.WriteFile(authFile, []byte("[]\n"), 0o600)
+	host.Printf("%s", noOpencodeAuthHint)
 }

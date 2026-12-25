@@ -1,6 +1,7 @@
 package sandy
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,6 +16,7 @@ type pathHost struct {
 
 func (h pathHost) Getenv(key string) string { return h.env[key] }
 func (h pathHost) HomeDir() (string, error) { return h.home, nil }
+func (h pathHost) Output(context.Context, Cmd) (string, error) { return "", os.ErrNotExist }
 func (h pathHost) ReadFile(path string) ([]byte, error) {
 	if data, ok := h.files[path]; ok {
 		return data, nil

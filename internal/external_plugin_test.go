@@ -82,6 +82,10 @@ func (h *externalTestHost) Link(oldname, newname string) error {
 
 func (h *externalTestHost) Stat(path string) (fs.FileInfo, error) { return os.Stat(path) }
 
+func (h *externalTestHost) Output(context.Context, Cmd) (string, error) { return "", os.ErrNotExist }
+
+func (h *externalTestHost) LookPath(string) (string, error) { return "", os.ErrNotExist }
+
 func (h *externalTestHost) OutputWithInput(ctx context.Context, cmd Cmd, stdin []byte) ([]byte, []byte, error) {
 	c := exec.CommandContext(ctx, cmd.Path, cmd.Args...)
 	c.Env = append(os.Environ(), cmd.Env...)
