@@ -34,6 +34,20 @@ path = "~/bin/sandy-myplugin"
 
 When an external plugin is invoked, sandy runs the executable with one lifecycle argument: `base`, `provision`, or `launch`. It writes one JSON context object to stdin and expects one JSON contribution object on stdout.
 
+### Choosing a lifecycle
+
+The three calls correspond to three different times in sandy's lifecycle, with different scope and persistence:
+
+| Lifecycle | When it runs | Scope | What it can return | Use it for |
+| --- | --- | --- | --- | --- |
+| `base` | While building the shared `agent-base` snapshot | One shared image used by every agent and project | `env`, `script`, `files`, `tools` | Installing a tool/binary or baking shared assets into the base image. |
+| `provision` | In a short-lived VM before launching an agent | Per agent; writes to that agent's persistent named volumes | `env`, `mounts`, `script`, `files` | Installing/registering agent-specific plugins or config that should persist across launches. |
+| `launch` | While preparing each sandbox launch | One launched sandbox/session | `env`, `mounts`, `ports`, `files` | Per-session env vars, extra mounts, launch-time files, and fixed port bindings. |
+
+- **`base`** files are written before the `base` script runs, and `tools` are verified with `command -v` afterward. `env` is available to the base script. Changes to any `base` contribution invalidate the base fingerprint and trigger a snapshot rebuild.
+- **`provision`** runs with the agent's persistent config/data volumes mounted. Its `env`, `mounts`, and `files` are available to the `provision` script; anything the script writes into a persistent volume survives future launches. Provisioning runs before launch and takes the selected `agent` as input.
+- **`launch`** outputs are applied to the actual sandbox that runs the agent: `env` and `mounts` are added to the launch spec, and `files` are copied into the guest before the agent starts. `launch` has no `script` field; put setup commands in `base` or `provision`, or ship a file that the agent/session uses. External `launch` also cannot register host watch hooks.
+
 ### Context on stdin
 
 ```json
@@ -100,13 +114,16 @@ Notes:
 set -eu
 case "$1" in
 base)
+  # Runs during agent-base snapshot build: install shared tools/assets here.
   printf '%s\n' '{"env":{"HELLO":"1"},"script":"\necho hello","tools":["hello"]}'
   ;;
 provision)
+  # Runs per agent before launch: register agent plugins in persistent volumes.
   cat >/dev/null
   printf '%s\n' '{"script":"\necho provisioned"}'
   ;;
 launch)
+  # Runs for each sandbox launch: add session env/mounts/files/ports.
   cat >/dev/null
   printf '%s\n' '{"env":{"HELLO":"launch"}}'
   ;;
