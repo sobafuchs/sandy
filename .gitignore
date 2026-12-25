@@ -1,1 +1,18 @@
+# Local worktrees
 .worktrees/
+
+# Build output
+bin/
+/sandy
+*.exe
+*.test
+*.out
+
+# Agent local state
+.claude/
+.opencode/
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/

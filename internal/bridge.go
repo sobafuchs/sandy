@@ -37,7 +37,7 @@ func ClaimPort(host Host, bridgeRoot string, opencodeGuestPort int) (*Claim, err
 	if err := host.WriteFile(tmp, []byte(strconv.Itoa(pid)+"\n"), 0o644); err != nil {
 		return nil, err
 	}
-	defer host.RemoveAll(tmp)
+	defer func() { _ = host.RemoveAll(tmp) }()
 
 	for port := plannotatorPortStart; port <= plannotatorPortMax; port++ {
 		claimFile := filepath.Join(bridgeRoot, fmt.Sprintf("%d.pid", port))
