@@ -19,12 +19,12 @@ type autoFileInfo struct {
 	dir  bool
 }
 
-func (i autoFileInfo) Name() string      { return i.name }
-func (i autoFileInfo) Size() int64       { return i.size }
-func (i autoFileInfo) Mode() fs.FileMode { return i.mode }
+func (i autoFileInfo) Name() string       { return i.name }
+func (i autoFileInfo) Size() int64        { return i.size }
+func (i autoFileInfo) Mode() fs.FileMode  { return i.mode }
 func (i autoFileInfo) ModTime() time.Time { return time.Time{} }
-func (i autoFileInfo) IsDir() bool       { return i.dir }
-func (i autoFileInfo) Sys() any          { return nil }
+func (i autoFileInfo) IsDir() bool        { return i.dir }
+func (i autoFileInfo) Sys() any           { return nil }
 
 type autoTestHost struct {
 	Host
