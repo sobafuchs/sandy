@@ -191,6 +191,9 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 	if code != 0 {
 		return &ExitError{Code: code}
 	}
+	// Best-effort: the launch succeeded, so remembering the agent for a bare
+	// `sandy` must not turn that success into a failure.
+	_ = recordLastAgent(host, cfg.Agent)
 	return nil
 }
 
