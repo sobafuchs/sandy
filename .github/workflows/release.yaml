@@ -23,7 +23,7 @@ jobs:
             runner: ubuntu-24.04-arm
           - goos: darwin
             goarch: arm64
-            runner: macos-14
+            runner: macos-latest
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -38,16 +38,21 @@ jobs:
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release --clean --split
+          args: build --clean --single-target --output sandy
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
 
+      - name: Package
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          archive="sandy_${version}_${{ matrix.goos }}_${{ matrix.goarch }}.tar.gz"
+          tar -czf "$archive" sandy LICENSE README.md
+
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: dist
+          name: sandy-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: sandy_*.tar.gz
           if-no-files-found: error
 
   publish:
@@ -61,14 +66,15 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          path: dist
-          pattern: dist-*
+          path: release
+          pattern: sandy-*
           merge-multiple: true
 
-      - uses: goreleaser/goreleaser-action@v6
-        with:
-          distribution: goreleaser
-          version: "~> v2"
-          args: release --clean --merge
+      - name: Generate checksums
+        working-directory: release
+        run: sha256sum *.tar.gz > checksums.txt
+
+      - name: Create release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" release/* --generate-notes --verify-tag
