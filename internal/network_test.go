@@ -229,3 +229,82 @@ func TestNetworkYAML(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadProjectSettingsAddsNetworkAllow(t *testing.T) {
+	host := pathHost{
+		env:  map[string]string{"XDG_CONFIG_HOME": "/xdg/config"},
+		home: "/home/u",
+		files: map[string][]byte{
+			"/xdg/config/sandy/config.toml": []byte(`
+[network]
+allow = ["user.example:tcp:443", "shared.example:tcp:443"]
+`),
+			"/project/.sandy/config.toml": []byte(`
+[base]
+image = "ignored:latest"
+
+[network]
+policy = "deny"
+strict = true
+allow = ["project.example:tcp:443", "shared.example:tcp:443"]
+`),
+		},
+	}
+	settings, err := LoadProjectSettings(host, "/project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.Base.Image != defaultAgentBaseImage {
+		t.Fatalf("project base image override was applied: %q", settings.Base.Image)
+	}
+	if settings.Network.Policy != "public" || settings.Network.Strict {
+		t.Fatalf("project policy override was applied: %+v", settings.Network)
+	}
+	joined := strings.Join(settings.Network.Allow, "\n")
+	for _, want := range []string{"user.example:tcp:443", "project.example:tcp:443"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %q in allowlist: %v", want, settings.Network.Allow)
+		}
+	}
+	count := 0
+	for _, entry := range settings.Network.Allow {
+		if entry == "shared.example:tcp:443" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("shared.example appears %d times in allowlist: %v", count, settings.Network.Allow)
+	}
+}
+
+func TestLoadProjectSettingsSupportsTopLevelAllow(t *testing.T) {
+	host := pathHost{
+		env:  map[string]string{"XDG_CONFIG_HOME": "/xdg/config"},
+		home: "/home/u",
+		files: map[string][]byte{
+			"/project/.sandy/config.toml": []byte(`
+allow = ["top-level.example:tcp:443"]
+`),
+		},
+	}
+	settings, err := LoadProjectSettings(host, "/project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(settings.Network.Allow, "\n"), "top-level.example:tcp:443") {
+		t.Fatalf("top-level project allow missing: %v", settings.Network.Allow)
+	}
+}
+
+func TestLoadProjectSettingsRejectsInvalidProjectConfig(t *testing.T) {
+	host := pathHost{
+		env:  map[string]string{"XDG_CONFIG_HOME": "/xdg/config"},
+		home: "/home/u",
+		files: map[string][]byte{
+			"/project/.sandy/config.toml": []byte("allow = ["),
+		},
+	}
+	if _, err := LoadProjectSettings(host, "/project"); err == nil {
+		t.Fatal("expected invalid project config error")
+	}
+}

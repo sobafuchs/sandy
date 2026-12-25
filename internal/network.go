@@ -159,6 +159,68 @@ func ConfigFilePath(host Host) (string, error) {
 	return filepath.Join(home, ".config", "sandy", "config.toml"), nil
 }
 
+// LoadProjectSettings loads user settings and adds extra network allow entries
+// from <project>/.sandy/config.toml. Only the network allowlist is read from
+// the project config.
+func LoadProjectSettings(host Host, projectDir string) (Settings, error) {
+	settings, err := LoadSettings(host)
+	if err != nil {
+		return Settings{}, err
+	}
+	allow, err := loadProjectNetworkAllow(host, projectDir)
+	if err != nil {
+		return Settings{}, err
+	}
+	settings.Network.Allow = mergeAllow(settings.Network.Allow, allow)
+	return settings, nil
+}
+
+func loadProjectNetworkAllow(host Host, projectDir string) ([]string, error) {
+	if projectDir == "" {
+		return nil, nil
+	}
+	path := filepath.Join(projectDir, ".sandy", "config.toml")
+	data, err := host.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var raw struct {
+		Allow   *[]string `toml:"allow"`
+		Network struct {
+			Allow *[]string `toml:"allow"`
+		} `toml:"network"`
+	}
+	if err := toml.Unmarshal(data, &raw); err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", path, err)
+	}
+	var allow []string
+	if raw.Allow != nil {
+		allow = append(allow, *raw.Allow...)
+	}
+	if raw.Network.Allow != nil {
+		allow = append(allow, *raw.Network.Allow...)
+	}
+	return allow, nil
+}
+
+func mergeAllow(existing, extra []string) []string {
+	merged := append([]string{}, existing...)
+	seen := make(map[string]bool, len(merged)+len(extra))
+	for _, entry := range merged {
+		seen[entry] = true
+	}
+	for _, entry := range extra {
+		if !seen[entry] {
+			merged = append(merged, entry)
+			seen[entry] = true
+		}
+	}
+	return merged
+}
+
 func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 	settings := Settings{
 		Agents: AgentsSettings{
@@ -258,18 +320,7 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 		settings.Network.Strict = *raw.Network.Strict
 	}
 	if raw.Network.Allow != nil {
-		merged := append([]string{}, settings.Network.Allow...)
-		seen := make(map[string]bool, len(merged))
-		for _, entry := range merged {
-			seen[entry] = true
-		}
-		for _, entry := range *raw.Network.Allow {
-			if !seen[entry] {
-				merged = append(merged, entry)
-				seen[entry] = true
-			}
-		}
-		settings.Network.Allow = merged
+		settings.Network.Allow = mergeAllow(settings.Network.Allow, *raw.Network.Allow)
 	}
 	if raw.SSH.Keys != nil {
 		settings.SSH.Keys = append([]string{}, (*raw.SSH.Keys)...)
