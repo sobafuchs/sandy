@@ -22,6 +22,10 @@ func (h pathHost) ReadFile(path string) ([]byte, error) {
 	return nil, os.ErrNotExist
 }
 
+func (h pathHost) Platform() (string, string) { return "linux", "amd64" }
+
+func (h pathHost) KVM() (bool, bool) { return true, true }
+
 func TestPathsUseSandyNamespace(t *testing.T) {
 	host := pathHost{env: map[string]string{}, home: "/home/u"}
 

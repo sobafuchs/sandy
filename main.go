@@ -36,12 +36,17 @@ func main() {
 		os.Exit(2)
 	}
 
-	engine, engineErr := newSDKEngine(host)
-	if engineErr != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	if cfg.Doctor {
+		var engine sandy.Engine
+		if doctorEngine, engineErr := newSDKEngineForDoctor(host); engineErr == nil {
+			engine = doctorEngine
+		}
+		err = sandy.RunDoctor(ctx, host, engine)
+	} else if engine, engineErr := newSDKEngine(host); engineErr != nil {
 		err = engineErr
 	} else {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-		defer stop()
 		err = sandy.Execute(ctx, cfg, host, engine)
 	}
 
@@ -203,3 +208,17 @@ func browserCommand(url string) *exec.Cmd {
 }
 
 func (osHost) Sleep(d time.Duration) { time.Sleep(d) }
+
+func (osHost) Platform() (string, string) { return runtime.GOOS, runtime.GOARCH }
+
+func (osHost) KVM() (bool, bool) {
+	f, err := os.OpenFile("/dev/kvm", os.O_RDWR, 0)
+	if err != nil {
+		if _, statErr := os.Stat("/dev/kvm"); statErr == nil {
+			return true, false
+		}
+		return false, false
+	}
+	_ = f.Close()
+	return true, true
+}

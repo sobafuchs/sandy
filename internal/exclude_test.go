@@ -15,6 +15,8 @@ type fsTestHost struct {
 
 func (fsTestHost) ReadDir(path string) ([]fs.DirEntry, error) { return os.ReadDir(path) }
 func (fsTestHost) Stat(path string) (fs.FileInfo, error)      { return os.Stat(path) }
+func (fsTestHost) Platform() (string, string)                 { return "linux", "amd64" }
+func (fsTestHost) KVM() (bool, bool)                          { return true, true }
 
 func mustPatterns(t *testing.T, raw ...string) ExcludePatterns {
 	t.Helper()

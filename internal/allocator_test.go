@@ -80,6 +80,10 @@ func (h *allocatorTestHost) PortInUse(port int) bool {
 
 func (h *allocatorTestHost) Sleep(time.Duration) { h.sleeps++ }
 
+func (h *allocatorTestHost) Platform() (string, string) { return "linux", "amd64" }
+
+func (h *allocatorTestHost) KVM() (bool, bool) { return true, true }
+
 func TestAllocatorClaimSlotSkipsOccupiedPortsAndActiveSlots(t *testing.T) {
 	host := newAllocatorTestHost()
 	host.ports[opencodeHostStart] = true
