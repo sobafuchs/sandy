@@ -32,14 +32,14 @@ const (
 )
 
 type MountSpec struct {
-	Kind     MountKind
-	Source   string
-	Readonly bool
+	Kind     MountKind `json:"kind"`
+	Source   string    `json:"source"`
+	Readonly bool      `json:"readonly,omitempty"`
 }
 
 type PortSpec struct {
-	HostPort  int
-	GuestPort int
+	HostPort  int `json:"hostPort"`
+	GuestPort int `json:"guestPort"`
 }
 
 type VsockSpec struct {

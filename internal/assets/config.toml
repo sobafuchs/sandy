@@ -24,11 +24,17 @@ go = "1.27"
 claude = "2"
 opencode = "2"
 
-# Built-in plugins are disabled by default. Enable them per plugin in your user
-# config; project .sandy/config.toml files cannot enable plugins. Changing the
-# enabled plugins rebuilds the shared agent-base snapshot.
+# Plugins are disabled by default. Enable built-ins or external executables per
+# plugin in your user config; project .sandy/config.toml files cannot enable or
+# configure plugins. Changing the enabled plugins rebuilds the shared agent-base
+# snapshot. External plugins are trusted host code using the JSON lifecycle
+# protocol documented in docs/plugins.md.
 # [plugins.plannotator]
 # enabled = true
+#
+# [plugins.myplugin]
+# enabled = true
+# path = "~/bin/sandy-myplugin"
 
 # Optional host git config file copied to /etc/gitconfig in every sandbox.
 # [git]

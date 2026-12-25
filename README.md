@@ -88,9 +88,14 @@ go = "1.27"
 claude = "2"
 opencode = "2"
 
-# Built-in plugins are disabled by default. Enable them per plugin in user config.
+# Plugins are disabled by default. Enable built-ins or external executables in
+# user config. External plugins are trusted host code; see docs/plugins.md.
 # [plugins.plannotator]
 # enabled = true
+
+# [plugins.myplugin]
+# enabled = true
+# path = "~/bin/sandy-myplugin"
 
 # [git]
 # config = "~/.gitconfig"
