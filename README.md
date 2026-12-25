@@ -27,6 +27,7 @@ configuration and may not be the right tool for you if you have special use case
 sandy opencode .
 sandy claude .
 sandy opencode -v ../other:/workspace/other .
+sandy version
 sandy help
 ```
 

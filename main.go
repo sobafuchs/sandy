@@ -24,6 +24,10 @@ func main() {
 		fmt.Println(sandy.Usage)
 		return
 	}
+	if errors.Is(err, sandy.ErrVersion) {
+		fmt.Printf("sandy version %s\n", currentVersion())
+		return
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		fmt.Fprintln(os.Stderr, sandy.Usage)
