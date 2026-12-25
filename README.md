@@ -19,6 +19,10 @@ sandy help
 
 The CLI uses the microsandbox Go SDK (`github.com/superradcompany/microsandbox/sdk/go`).
 
+## Building
+
+`sandy` unfortunately requires cgo (`CGO_ENABLED=1`, plus Xcode command line tools/clang on macOS). This is a requirement of the microsandbox Go SDK, not something sandy does directly: microsandbox's Go bindings call a bundled Rust FFI library (extracted and loaded at runtime) through a cgo bridge, so the SDK cannot be built with `CGO_ENABLED=0`.
+
 ## Architecture
 
 sandy builds one warm `agent-base-<profile>` snapshot per profile and restores a fresh sandbox from it for each launch, layering the project, mounts, auth, network rules and agent state on top.
