@@ -63,6 +63,9 @@ func TestRestoreSpecClaude(t *testing.T) {
 	if m := spec.Mounts["/root/.claude"]; m.Kind != MountNamed || m.Source != "claude-config" {
 		t.Fatalf("claude volume = %+v", m)
 	}
+	if m := spec.Mounts["/root/.local/state/mise"]; m.Kind != MountNamed || m.Source != "mise-state" {
+		t.Fatalf("mise state volume = %+v", m)
+	}
 	if _, ok := spec.Mounts["/root/.config/opencode"]; ok {
 		t.Fatal("claude should not mount opencode config")
 	}
