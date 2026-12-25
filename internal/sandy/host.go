@@ -1,0 +1,45 @@
+package sandy
+
+import (
+	"context"
+	"io/fs"
+	"time"
+)
+
+// Cmd describes an external command. Env is appended to the inherited environment.
+type Cmd struct {
+	Path string
+	Args []string
+	Env  []string
+}
+
+// Host is the I/O surface sandy needs. main implements it with the operating system.
+type Host interface {
+	Getenv(key string) string
+	HomeDir() (string, error)
+	LookPath(file string) (string, error)
+
+	ReadFile(path string) ([]byte, error)
+	WriteFile(path string, data []byte, perm fs.FileMode) error
+	MkdirAll(path string, perm fs.FileMode) error
+	RemoveAll(path string) error
+	ReadDir(path string) ([]fs.DirEntry, error)
+	Link(oldname, newname string) error
+	Stat(path string) (fs.FileInfo, error)
+
+	// Run inherits stdin, stdout and stderr.
+	Run(ctx context.Context, cmd Cmd) error
+	// RunNoInput connects stdin to the null device.
+	RunNoInput(ctx context.Context, cmd Cmd) error
+	// Output captures stdout; stderr is discarded.
+	Output(ctx context.Context, cmd Cmd) (string, error)
+	// CombinedOutput captures stdout and stderr together.
+	CombinedOutput(ctx context.Context, cmd Cmd) (string, error)
+
+	Printf(format string, args ...any)
+
+	PortInUse(port int) bool
+	ProcessAlive(pid int) bool
+	OpenURL(url string)
+	Sleep(d time.Duration)
+}
