@@ -30,7 +30,6 @@ func toolsFingerprint(tools ToolsSettings) string {
 		tools.Node,
 		tools.Python,
 		tools.Go,
-		tools.Postgresql,
 		tools.Claude,
 		tools.Opencode,
 	}, "\n")
@@ -85,13 +84,12 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 		MemoryMiB:  resources.MemoryMiB,
 		Restricted: true,
 		Env: map[string]string{
-			"SANDY_AGENTS":             strings.Join(sortedAgentNames(agents), " "),
-			"SANDY_NODE_VERSION":       tools.Node,
-			"SANDY_PYTHON_VERSION":     tools.Python,
-			"SANDY_GO_VERSION":         tools.Go,
-			"SANDY_POSTGRESQL_VERSION": tools.Postgresql,
-			"SANDY_CLAUDE_VERSION":     tools.Claude,
-			"SANDY_OPENCODE_VERSION":   tools.Opencode,
+			"SANDY_AGENTS":           strings.Join(sortedAgentNames(agents), " "),
+			"SANDY_NODE_VERSION":     tools.Node,
+			"SANDY_PYTHON_VERSION":   tools.Python,
+			"SANDY_GO_VERSION":       tools.Go,
+			"SANDY_CLAUDE_VERSION":   tools.Claude,
+			"SANDY_OPENCODE_VERSION": tools.Opencode,
 		},
 		Network: &NetworkConfig{
 			DefaultEgress:  "allow",
@@ -113,7 +111,7 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 	}
 
 	cliTools := strings.Join(sortedAgentNames(agents), " ")
-	verify := fmt.Sprintf("\nprintf '%%s\\n' '%s' > /etc/agent-base-version\nfor tool in node go python3 psql plannotator %s; do\n  command -v $tool >/dev/null || { echo \"error: $tool is missing after agent-base setup\" >&2; exit 1; }\ndone", fingerprint, cliTools)
+	verify := fmt.Sprintf("\nprintf '%%s\\n' '%s' > /etc/agent-base-version\nfor tool in node go python3 plannotator %s; do\n  command -v $tool >/dev/null || { echo \"error: $tool is missing after agent-base setup\" >&2; exit 1; }\ndone", fingerprint, cliTools)
 
 	code, err := build.RunScript(ctx, agentBaseBootstrap+verify, func(s string) { host.Printf("%s", s) }, func(s string) { host.PrintfErr("%s", s) })
 	if err != nil || code != 0 {

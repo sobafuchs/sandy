@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"sandy/internal"
+	"github.com/sobafuchs/sandy/internal"
 )
 
 type engineTestHost struct {
