@@ -61,13 +61,6 @@ func ClaimPort(host Host, bridgeRoot string, opencodeGuestPort int) (*Claim, err
 			if err := host.MkdirAll(bridgeDir, 0o755); err != nil {
 				return nil, err
 			}
-			// Canaries: the VM refuses to start if it can read these.
-			if err := host.WriteFile(filepath.Join(bridgeDir, ".env"), []byte("canary\n"), 0o644); err != nil {
-				return nil, err
-			}
-			if err := host.WriteFile(filepath.Join(bridgeDir, "app.env"), []byte("canary\n"), 0o644); err != nil {
-				return nil, err
-			}
 			return &Claim{
 				Port:         port,
 				OpencodePort: opencodePort,

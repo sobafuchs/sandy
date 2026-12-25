@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -32,17 +31,13 @@ func main() {
 	}
 
 	host := osHost{}
-	if runtime.GOOS == "darwin" && os.Getenv("_SANDY_SANDBOXED") != "1" {
-		err = runSandboxed(host, cfg)
+	engine, engineErr := newSDKEngine(host)
+	if engineErr != nil {
+		err = engineErr
 	} else {
-		engine, engineErr := newSDKEngine(host)
-		if engineErr != nil {
-			err = engineErr
-		} else {
-			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-			defer stop()
-			err = sandy.Execute(ctx, cfg, host, engine)
-		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		defer stop()
+		err = sandy.Execute(ctx, cfg, host, engine)
 	}
 
 	if err != nil {
@@ -62,70 +57,6 @@ func main() {
 		}
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
-	}
-}
-
-// runSandboxed claims the bridge port, creates the read-blocking canaries, then
-// re-executes sandy under sandbox-exec on macOS. The parent stays unprofiled so
-// it can clean up the canary folder after the child exits.
-func runSandboxed(host sandy.Host, cfg sandy.Config) error {
-	sandboxExec, err := exec.LookPath("sandbox-exec")
-	if err != nil {
-		return errors.New("sandbox-exec not found, can't keep .env files out of the VM")
-	}
-	assetsDir, err := sandy.AssetsDir(host)
-	if err != nil {
-		return err
-	}
-	executable, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	cacheDir, err := sandy.CacheDir(host)
-	if err != nil {
-		return err
-	}
-	bridgeRoot := filepath.Join(cacheDir, "plannotator-browser")
-	opencodePortCheck := 0
-	if cfg.Agent == sandy.AgentOpencode {
-		opencodePortCheck = sandy.OpencodeGuestPort
-	}
-	claim, err := sandy.ClaimPort(host, bridgeRoot, opencodePortCheck)
-	if err != nil {
-		return err
-	}
-	defer claim.Cleanup(host)
-
-	argv := []string{sandboxExec, "-f", filepath.Join(assetsDir, "deny-secrets.sb"), executable}
-	argv = append(argv, os.Args[1:]...)
-	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	cmd.Env = append(os.Environ(),
-		"_SANDY_SANDBOXED=1",
-		"_SANDY_CLAIM_PORT="+strconv.Itoa(claim.Port),
-		"_SANDY_CLAIM_OPENCODE_PORT="+strconv.Itoa(claim.OpencodePort),
-		"_SANDY_BRIDGE_ROOT="+claim.BridgeRoot,
-		"_SANDY_BRIDGE_DIR="+claim.BridgeDir,
-		"_SANDY_PID_FILE="+claim.PIDFile,
-	)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-
-	sigCh := make(chan os.Signal, 4)
-	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	defer signal.Stop(sigCh)
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	for {
-		select {
-		case sig := <-sigCh:
-			_ = cmd.Process.Signal(sig)
-		case err := <-done:
-			return err
-		}
 	}
 }
 

@@ -31,7 +31,6 @@ type VMConfig struct {
 	SSHAgentSocket  string
 	CPUs            int
 	MemoryMiB       int
-	DenySecrets     bool
 }
 
 // RestoreSpec builds the SDK restore request for this VM.
@@ -56,9 +55,6 @@ func (v VMConfig) RestoreSpec() RestoreSpec {
 		ports = append(ports, PortSpec{HostPort: v.OpencodePort, GuestPort: OpencodeGuestPort})
 	}
 	var vsock []VsockSpec
-	if v.DenySecrets {
-		env["SANDY_DENY_SECRETS"] = "1"
-	}
 	if v.SSHAgentSocket != "" {
 		env["SANDY_SSH_AUTH"] = "1"
 		vsock = append(vsock, VsockSpec{HostSocket: v.SSHAgentSocket, Port: 3552})

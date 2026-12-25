@@ -49,10 +49,15 @@ type ResourcesSettings struct {
 	MemoryMiB int
 }
 
+type MountsSettings struct {
+	Exclude []string
+}
+
 type Settings struct {
 	Agents    AgentsSettings
 	Base      BaseSettings
 	Git       GitSettings
+	Mounts    MountsSettings
 	Network   NetworkSettings
 	Resources ResourcesSettings
 	SSH       SSHSettings
@@ -102,6 +107,9 @@ type tomlConfig struct {
 	Git struct {
 		Config *string `toml:"config"`
 	} `toml:"git"`
+	Mounts struct {
+		Exclude *[]string `toml:"exclude"`
+	} `toml:"mounts"`
 	Network struct {
 		Policy string    `toml:"policy"`
 		Strict *bool     `toml:"strict"`
@@ -359,6 +367,13 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 			}
 			*tool.dest = *tool.value
 		}
+	}
+	if raw.Mounts.Exclude != nil {
+		patterns, err := ParseExcludePatterns(*raw.Mounts.Exclude)
+		if err != nil {
+			return Settings{}, err
+		}
+		settings.Mounts.Exclude = patterns.Raw()
 	}
 	if raw.Network.Policy != "" {
 		settings.Network.Policy = raw.Network.Policy

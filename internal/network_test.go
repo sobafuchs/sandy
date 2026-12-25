@@ -2,6 +2,7 @@ package sandy
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -85,6 +86,9 @@ func TestDefaultSettings(t *testing.T) {
 	if settings.Resources.CPUs != 2 || settings.Resources.MemoryMiB != 4096 {
 		t.Fatalf("resources = %+v", settings.Resources)
 	}
+	if len(settings.Mounts.Exclude) != 0 {
+		t.Fatalf("mount excludes should have no defaults: %v", settings.Mounts.Exclude)
+	}
 }
 
 func TestParseAgentsOverride(t *testing.T) {
@@ -128,6 +132,9 @@ allow = ["example.com:tcp:443", "github.com:tcp:443"]
 
 [ssh]
 keys = ["~/.ssh/github", "~/.ssh/work"]
+
+[mounts]
+exclude = [".env", "./secrets/", "config/app.env"]
 
 [git]
 config = "~/.gitconfig"
@@ -173,6 +180,9 @@ opencode = "2.6.7"
 	}
 	if len(settings.SSH.Keys) != 2 || settings.SSH.Keys[1] != "~/.ssh/work" {
 		t.Fatalf("ssh keys = %v", settings.SSH.Keys)
+	}
+	if got, want := settings.Mounts.Exclude, []string{".env", "secrets/", "config/app.env"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("mount excludes = %v, want %v", got, want)
 	}
 }
 
@@ -402,5 +412,42 @@ func TestLoadProjectSettingsRejectsInvalidProjectConfig(t *testing.T) {
 	}
 	if _, err := LoadProjectSettings(host, "/project"); err == nil {
 		t.Fatal("expected invalid project config error")
+	}
+}
+
+func TestParseSettingsRejectsInvalidMountExclude(t *testing.T) {
+	defaults, err := DefaultSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseSettings([]byte(`
+[mounts]
+exclude = ["../outside"]
+`), &defaults); err == nil {
+		t.Fatal("expected invalid mounts.exclude pattern error")
+	}
+}
+
+func TestLoadProjectSettingsIgnoresProjectMountExcludes(t *testing.T) {
+	host := pathHost{
+		env:  map[string]string{"XDG_CONFIG_HOME": "/xdg/config"},
+		home: "/home/u",
+		files: map[string][]byte{
+			"/xdg/config/sandy/config.toml": []byte(`
+[mounts]
+exclude = [".env"]
+`),
+			"/project/.sandy/config.toml": []byte(`
+[mounts]
+exclude = ["project-only", "*"]
+`),
+		},
+	}
+	settings, err := LoadProjectSettings(host, "/project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := settings.Mounts.Exclude, []string{".env"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("mount excludes = %v, want only user config %v", got, want)
 	}
 }

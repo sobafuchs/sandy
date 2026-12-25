@@ -35,6 +35,17 @@ opencode = "2"
 #   "~/.ssh/gitlab",
 # ]
 
+# Host bind-mount exclude patterns. Patterns are matched relative to each bind
+# mount root (/workspace and every -v / --volume host bind mount); named volumes
+# are not filtered. The built-in list is empty, so nothing is excluded by
+# default, and a configured list replaces it. Patterns support glob syntax:
+# ".env" or ".env.*" match that name at any depth, a trailing "/" matches
+# directories only, patterns containing "/" (or a leading "/") are anchored to
+# the mount root, "*" and "?" match within one segment, and "**" matches zero or
+# more path segments.
+[mounts]
+exclude = []
+
 # Network allowlist entries use "host", "*.host" (includes the host itself),
 # "host:tcp:port", or an "http(s)://host[:port]/path" URL (normalized to its
 # host and TCP port). User entries are merged with these defaults, and a
