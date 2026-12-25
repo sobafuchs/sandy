@@ -126,14 +126,6 @@ path.write_text(json.dumps(config, indent=2) + "\n")
 PY`
 
 const claudeGuestCommand = `export PATH="/root/.local/bin:/root/.npm-global/bin:/root/go/bin:/mise/shims:$PATH"
-if [ "${SANDY_DENY_SECRETS:-}" = "1" ]; then
-  for f in .env app.env; do
-    if [ ! -e /run/plannotator-browser/$f ] || cat /run/plannotator-browser/$f >/dev/null 2>&1; then
-      echo "error: $f files are not blocked from this VM, refusing to start" >&2
-      exit 1
-    fi
-  done
-fi
 # Connect to the SSH agent forwarded from the host when configured.
 if [ "${SANDY_SSH_AUTH:-}" = "1" ]; then
   socat UNIX-LISTEN:/tmp/ssh-agent.sock,fork,unlink-early,mode=600 VSOCK-CONNECT:2:3552 &
@@ -146,14 +138,6 @@ fi
 exec claude --dangerously-skip-permissions`
 
 const opencodeGuestCommand = `export PATH="/root/.local/bin:/root/.npm-global/bin:/root/go/bin:/mise/shims:$PATH"
-if [ "${SANDY_DENY_SECRETS:-}" = "1" ]; then
-  for f in .env app.env; do
-    if [ ! -e /run/plannotator-browser/$f ] || cat /run/plannotator-browser/$f >/dev/null 2>&1; then
-      echo "error: $f files are not blocked from this VM, refusing to start" >&2
-      exit 1
-    fi
-  done
-fi
 if opencode --standalone auth list 2>/dev/null | grep -q "No authenticated integrations"; then
   if grep -qs '"integrationID"' /etc/opencode-auth.json; then
     opencode --standalone auth import < /etc/opencode-auth.json || true

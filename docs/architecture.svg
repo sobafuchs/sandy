@@ -26,24 +26,24 @@
 
   <!-- Host / CLI launcher -->
   <rect x="40" y="92" width="1200" height="150" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
-  <text x="60" y="120" class="boxTitle">Host (macOS) — sandy CLI</text>
+  <text x="60" y="120" class="boxTitle">Host (macOS / Linux) — sandy CLI</text>
 
   <rect x="60" y="138" width="350" height="86" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
-  <text x="76" y="160" class="boxTitle">1. Unprofiled launcher</text>
+  <text x="76" y="160" class="boxTitle">1. Load config + claim bridge</text>
   <text x="76" y="179" class="boxSub">Parse args · claim first free Plannotator port</text>
-  <text x="76" y="196" class="boxSub">Create bridge dir + read-blocking canaries</text>
-  <text x="76" y="213" class="mono">~/.cache/sandy/plannotator-browser/&lt;port&gt;/.env</text>
+  <text x="76" y="196" class="boxSub">Create bridge dir + pid file · plan mount excludes</text>
+  <text x="76" y="213" class="mono">~/.cache/sandy/plannotator-browser/&lt;port&gt;/</text>
 
   <rect x="450" y="138" width="350" height="86" rx="10" fill="#f0fdf4" stroke="#86efac"/>
-  <text x="466" y="160" class="boxTitle">2. Child under sandbox-exec</text>
-  <text x="466" y="179" class="boxSub">deny-secrets.sb blocks .env / app.env reads (macOS)</text>
-  <text x="466" y="196" class="boxSub">for all host helpers and runtime children</text>
-  <text x="466" y="213" class="boxSub">Go SDK: EnsureRuntime · Create · Spawn</text>
+  <text x="466" y="160" class="boxTitle">2. microsandbox Go SDK</text>
+  <text x="466" y="179" class="boxSub">EnsureRuntime · Create · Spawn · LaunchSandbox</text>
+  <text x="466" y="196" class="boxSub">Snapshots, named volumes, mounts, ports, vsock</text>
+  <text x="466" y="213" class="boxSub">Runtime confined to ~/.cache/sandy/runtime</text>
 
   <rect x="840" y="138" width="380" height="86" rx="10" fill="#fff7ed" stroke="#fdba74"/>
-  <text x="856" y="160" class="boxTitle">3. Parent cleanup on exit</text>
-  <text x="856" y="179" class="boxSub">VM is destroyed by the child</text>
-  <text x="856" y="196" class="boxSub">Parent removes bridge dir, canaries and pid file</text>
+  <text x="856" y="160" class="boxTitle">3. Cleanup on exit</text>
+  <text x="856" y="179" class="boxSub">VM is destroyed when the agent exits</text>
+  <text x="856" y="196" class="boxSub">CLI removes bridge dir and pid file</text>
   <text x="856" y="213" class="boxSub">Named volumes + base snapshot persist</text>
 
   <line x1="410" y1="181" x2="448" y2="181" stroke="#2563eb" stroke-width="2" marker-end="url(#arrowBlue)"/>
@@ -112,7 +112,7 @@
   <text x="442" y="686" class="mono">configured git config file → /etc/gitconfig</text>
   <text x="442" y="702" class="mono">opencode-auth.json → /etc/opencode-auth.json</text>
   <text x="442" y="718" class="mono">(auth only for OpenCode)</text>
-  <text x="442" y="734" class="boxSub">Then interactive /bin/sh -lc starts the agent</text>
+  <text x="442" y="734" class="boxSub">Then guest masks hide excluded paths; agent starts</text>
 
   <rect x="812" y="644" width="408" height="106" rx="10" fill="#f0fdf4" stroke="#86efac"/>
   <text x="828" y="666" class="boxTitle">Network, ports, SSH</text>
@@ -125,7 +125,7 @@
   <text x="76" y="794" class="boxTitle">Why this layering works</text>
   <text x="76" y="814" class="boxSub">The snapshot supplies a ready toolchain and agent CLI once; every launch restores it read-only in effect and adds a fresh writable layer plus project mounts, ports, auth and network rules.</text>
   <text x="76" y="832" class="boxSub">Secrets and the project never enter the snapshot. Per-VM OpenCode data/state volumes (opencode-data-&lt;vm&gt;, opencode-state-&lt;vm&gt;) isolate SQLite and runtime state across concurrent VMs.</text>
-  <text x="76" y="850" class="boxSub">On exit the VM and its canary/bridge folder are removed; the base snapshot and shared named volumes remain for the next launch.</text>
+  <text x="76" y="850" class="boxSub">On exit the VM and its bridge folder are removed; the base snapshot and shared named volumes remain for the next launch.</text>
 
   <line x1="300" y1="518" x2="300" y2="572" stroke="#059669" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
   <text x="312" y="552" class="label">restore snapshot head</text>

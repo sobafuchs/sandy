@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"strconv"
 	"strings"
 )
 
@@ -15,6 +14,10 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		return err
 	}
 	settings, err := LoadProjectSettings(host, projectDir)
+	if err != nil {
+		return err
+	}
+	excludePatterns, err := ParseExcludePatterns(settings.Mounts.Exclude)
 	if err != nil {
 		return err
 	}
@@ -69,26 +72,20 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		prepareOpencodeAuth(ctx, host)
 	}
 
-	claim, inherited, err := claimFromEnv(host)
+	opencodePortCheck := 0
+	if cfg.Agent == AgentOpencode {
+		opencodePortCheck = OpencodeGuestPort
+	}
+	cacheDir, err := CacheDir(host)
 	if err != nil {
 		return err
 	}
-	if !inherited {
-		opencodePortCheck := 0
-		if cfg.Agent == AgentOpencode {
-			opencodePortCheck = OpencodeGuestPort
-		}
-		cacheDir, err := CacheDir(host)
-		if err != nil {
-			return err
-		}
-		bridgeRoot := filepath.Join(cacheDir, "plannotator-browser")
-		claim, err = ClaimPort(host, bridgeRoot, opencodePortCheck)
-		if err != nil {
-			return err
-		}
-		defer claim.Cleanup(host)
+	bridgeRoot := filepath.Join(cacheDir, "plannotator-browser")
+	claim, err := ClaimPort(host, bridgeRoot, opencodePortCheck)
+	if err != nil {
+		return err
 	}
+	defer claim.Cleanup(host)
 
 	WatchBridge(ctx, host, claim.BridgeDir)
 	if cfg.Agent == AgentOpencode {
@@ -108,14 +105,18 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		SSHAgentSocket:  sshSocket,
 		CPUs:            settings.Resources.CPUs,
 		MemoryMiB:       settings.Resources.MemoryMiB,
-		DenySecrets:     host.Getenv("_SANDY_SANDBOXED") == "1",
 	}
 
+	spec := vm.RestoreSpec()
+	masks, err := PlanMountMasks(host, spec.Mounts, excludePatterns)
+	if err != nil {
+		return err
+	}
 	sb, err := engine.LaunchSandbox(
 		ctx,
 		baseName(),
 		vmName,
-		vm.RestoreSpec(),
+		spec,
 		networkYAML,
 		filepath.Join(assetsDir, "restricted.yaml"),
 	)
@@ -126,6 +127,16 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		_ = sb.Destroy(context.Background())
 		_ = sb.Close()
 	}()
+
+	if len(masks) > 0 {
+		code, err := sb.RunScript(ctx, MountMaskScript(masks), func(s string) { host.Printf("%s", s) }, func(s string) { host.PrintfErr("%s", s) })
+		if err != nil {
+			return fmt.Errorf("applying mount excludes: %w", err)
+		}
+		if code != 0 {
+			return fmt.Errorf("applying mount excludes failed (exit %d)", code)
+		}
+	}
 
 	if err := copyGuestFiles(ctx, host, sb, cfg.Agent, assetsDir, gitConfig, true); err != nil {
 		return err
@@ -139,29 +150,6 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		return &ExitError{Code: code}
 	}
 	return nil
-}
-
-func claimFromEnv(host Host) (*Claim, bool, error) {
-	portText := host.Getenv("_SANDY_CLAIM_PORT")
-	if portText == "" {
-		return nil, false, nil
-	}
-	port, err := strconv.Atoi(portText)
-	if err != nil {
-		return nil, false, fmt.Errorf("invalid inherited claim port: %w", err)
-	}
-	opencodePortText := host.Getenv("_SANDY_CLAIM_OPENCODE_PORT")
-	opencodePort, err := strconv.Atoi(opencodePortText)
-	if err != nil {
-		return nil, false, fmt.Errorf("invalid inherited opencode port: %w", err)
-	}
-	return &Claim{
-		Port:         port,
-		OpencodePort: opencodePort,
-		BridgeRoot:   host.Getenv("_SANDY_BRIDGE_ROOT"),
-		BridgeDir:    host.Getenv("_SANDY_BRIDGE_DIR"),
-		PIDFile:      host.Getenv("_SANDY_PID_FILE"),
-	}, true, nil
 }
 
 func resolveMount(host Host, m Mount) (string, MountSpec, error) {
