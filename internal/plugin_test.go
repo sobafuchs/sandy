@@ -59,3 +59,34 @@ func TestPlannotatorContributions(t *testing.T) {
 		t.Fatalf("opencode script missing plugin install: %q", opencode.Script)
 	}
 }
+
+func TestPlannotatorLaunchClaimsPortAndBridge(t *testing.T) {
+	host := newAllocatorTestHost()
+	host.ports[19432] = true
+	allocator := NewAllocator(host, "/cache")
+
+	launch, err := plannotatorPlugin{}.Launch(LaunchContext{Agent: AgentClaude, Allocator: allocator})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if launch.Env["PLANNOTATOR_PORT"] != "19433" {
+		t.Fatalf("launch env = %+v", launch.Env)
+	}
+	if len(launch.Ports) != 1 || launch.Ports[0] != (PortSpec{HostPort: 19433, GuestPort: 19433}) {
+		t.Fatalf("launch ports = %+v", launch.Ports)
+	}
+	if got := launch.Mounts["/run/plannotator-browser"].Source; got != "/cache/plannotator-browser/19433" {
+		t.Fatalf("bridge mount = %q", got)
+	}
+	if launch.Watch == nil {
+		t.Fatal("launch watch hook is nil")
+	}
+
+	allocator.ReleaseAll()
+	if host.dirs["/cache/plannotator-browser/19433"] {
+		t.Fatal("bridge directory was not cleaned up")
+	}
+	if _, ok := host.files["/cache/plannotator-browser/19433.pid"]; ok {
+		t.Fatal("port lock file was not cleaned up")
+	}
+}

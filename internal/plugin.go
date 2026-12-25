@@ -42,23 +42,23 @@ type ProvisionContribution struct {
 }
 
 // LaunchContext is the host-side input available when preparing a launch.
+// Plugins claim host resources through Allocator.
 type LaunchContext struct {
 	Host       Host
 	Agent      Agent
 	ProjectDir string
 	CacheDir   string
+	Allocator  *Allocator
 }
 
 // LaunchContribution is what a plugin adds to a launched sandbox. Host hooks
-// start the plugin's background work and release resources it allocated.
+// start the plugin's background work.
 type LaunchContribution struct {
-	Env     map[string]string
-	Mounts  map[string]MountSpec
-	Ports   []PortSpec
-	Files   []GuestFile
-	Slot    int
-	Watch   func(ctx context.Context, host Host)
-	Cleanup func(host Host)
+	Env    map[string]string
+	Mounts map[string]MountSpec
+	Ports  []PortSpec
+	Files  []GuestFile
+	Watch  func(ctx context.Context, host Host)
 }
 
 // PluginRegistry holds the built-in plugins compiled into sandy.

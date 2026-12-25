@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// watchBridge opens presenter URLs as they appear in the bridge folder.
+// watchBridge opens URLs as they appear in the bridge folder.
 func watchBridge(ctx context.Context, host Host, label, bridgeDir string) {
 	go func() {
 		for {
