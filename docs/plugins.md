@@ -134,6 +134,69 @@ launch)
 esac
 ```
 
+### Practical example: configure an AWS profile
+
+Suppose you want every sandbox to use your host AWS profile and `~/.aws` config. Configure the plugin in user config:
+
+```toml
+[plugins.aws]
+enabled = true
+path = "~/bin/sandy-aws"
+```
+
+Make the executable script `~/bin/sandy-aws`:
+
+```python
+#!/usr/bin/env python3
+import json
+import os
+import sys
+
+action = sys.argv[1]
+json.load(sys.stdin)  # consume the context
+
+if action in ("base", "provision"):
+    # Nothing to install in the base snapshot or provisioning VM.
+    print("{}")
+elif action == "launch":
+    aws_dir = os.path.join(os.path.expanduser("~"), ".aws")
+    if not os.path.isdir(aws_dir):
+        sys.exit(f"AWS config directory not found: {aws_dir}")
+
+    profile = (
+        os.environ.get("SANDY_AWS_PROFILE")
+        or os.environ.get("AWS_PROFILE")
+        or "default"
+    )
+    print(json.dumps({
+        "env": {"AWS_PROFILE": profile},
+        "mounts": {
+            "/root/.aws": {
+                "kind": "bind",
+                "source": aws_dir,
+                "readonly": True,
+            }
+        },
+    }))
+else:
+    sys.exit(f"unknown lifecycle: {action}")
+```
+
+Then make it executable:
+
+```sh
+chmod +x ~/bin/sandy-aws
+```
+
+Now `sandy claude .` / `sandy opencode .` will:
+
+- set `AWS_PROFILE` inside the sandbox to `$SANDY_AWS_PROFILE`, else your host `$AWS_PROFILE`, else `default`;
+- bind-mount your host `~/.aws` directory read-only at `/root/.aws`, so profile config and credentials are available inside the VM.
+
+`base` and `provision` return `{}` because this plugin doesn't need to install anything into the shared snapshot or persistent agent volumes. All of its work is per-launch, so it belongs in `launch`.
+
+Note that mounting `~/.aws` exposes your credentials to the sandbox. Use a scoped profile and only enable the plugin when you trust the agent/project. If you prefer a static copy instead of a live mount, return the config/credentials contents via launch `files` (base64-encoded) instead.
+
 ## Unsupported in this MVP
 
 The external protocol is deliberately small and declarative:
