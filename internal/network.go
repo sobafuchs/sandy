@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -53,12 +54,17 @@ type MountsSettings struct {
 	Exclude []string
 }
 
+type PluginSettings struct {
+	Enabled bool
+}
+
 type Settings struct {
 	Agents    AgentsSettings
 	Base      BaseSettings
 	Git       GitSettings
 	Mounts    MountsSettings
 	Network   NetworkSettings
+	Plugins   map[string]PluginSettings
 	Resources ResourcesSettings
 	SSH       SSHSettings
 	Tools     ToolsSettings
@@ -71,6 +77,11 @@ func (s Settings) AgentEnabled(agent Agent) bool {
 		}
 	}
 	return false
+}
+
+func (s Settings) PluginEnabled(name string) bool {
+	plugin, ok := s.Plugins[name]
+	return ok && plugin.Enabled
 }
 
 type NetworkConfig struct {
@@ -97,6 +108,10 @@ type tomlTools struct {
 	Opencode *string `toml:"opencode"`
 }
 
+type tomlPluginConfig struct {
+	Enabled *bool `toml:"enabled"`
+}
+
 type tomlConfig struct {
 	Agents struct {
 		Enabled *[]string `toml:"enabled"`
@@ -115,6 +130,7 @@ type tomlConfig struct {
 		Strict *bool     `toml:"strict"`
 		Allow  *[]string `toml:"allow"`
 	} `toml:"network"`
+	Plugins   map[string]tomlPluginConfig `toml:"plugins"`
 	Resources struct {
 		CPUs   *int    `toml:"cpus"`
 		Memory *string `toml:"memory"`
@@ -293,6 +309,7 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 			Policy: "public",
 			Strict: false,
 		},
+		Plugins: map[string]PluginSettings{},
 		Resources: ResourcesSettings{
 			CPUs:      2,
 			MemoryMiB: 4096,
@@ -307,6 +324,10 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 	}
 	if defaults != nil {
 		settings = *defaults
+		settings.Plugins = make(map[string]PluginSettings, len(defaults.Plugins))
+		for name, plugin := range defaults.Plugins {
+			settings.Plugins[name] = plugin
+		}
 	}
 	var raw tomlConfig
 	if err := toml.Unmarshal(data, &raw); err != nil {
@@ -387,6 +408,24 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 			return Settings{}, err
 		}
 		settings.Network.Allow = mergeAllow(settings.Network.Allow, allow)
+	}
+	if len(raw.Plugins) > 0 {
+		names := make([]string, 0, len(raw.Plugins))
+		for name := range raw.Plugins {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		registry := BuiltinPlugins()
+		for _, name := range names {
+			if _, ok := registry.Lookup(name); !ok {
+				return Settings{}, fmt.Errorf("unknown plugin %q in plugins configuration", name)
+			}
+			plugin := settings.Plugins[name]
+			if rawPlugin := raw.Plugins[name]; rawPlugin.Enabled != nil {
+				plugin.Enabled = *rawPlugin.Enabled
+			}
+			settings.Plugins[name] = plugin
+		}
 	}
 	if raw.SSH.Keys != nil {
 		settings.SSH.Keys = append([]string{}, (*raw.SSH.Keys)...)

@@ -31,7 +31,7 @@ sandy version
 sandy help
 ```
 
-The CLI uses the microsandbox Go SDK (`github.com/superradcompany/microsandbox/sdk/go`). On headless Linux, Plannotator URLs are printed as `Plannotator: <url>`; `$BROWSER` is honored when set.
+The CLI uses the microsandbox Go SDK (`github.com/superradcompany/microsandbox/sdk/go`). The built-in Plannotator browser-preview plugin is disabled by default; enable it in `$XDG_CONFIG_HOME/sandy/config.toml` (or `~/.config/sandy/config.toml`) with `[plugins.plannotator] enabled = true`. When enabled on headless Linux, Plannotator URLs are printed as `Plannotator: <url>`; `$BROWSER` is honored when set.
 
 ## Installation
 
@@ -88,6 +88,10 @@ go = "1.27"
 claude = "2"
 opencode = "2"
 
+# Built-in plugins are disabled by default. Enable them per plugin in user config.
+# [plugins.plannotator]
+# enabled = true
+
 # [git]
 # config = "~/.gitconfig"
 
@@ -105,6 +109,8 @@ allow = [
 ```
 
 `agents.enabled` controls which agent CLIs are installed in and allowed to launch from the base snapshot; it replaces the default list and defaults to both agents. `resources.cpus` and `resources.memory` control the CPU/RAM allocation for the base build, provisioning, verification, and launch VMs (defaults: 2 CPUs and 4G). `tools` controls the mise/npm version ranges installed into the base snapshot; defaults use compatible major/minor ranges rather than exact patch releases, and you can pin an exact version if needed. Individual `[tools]` entries override the built-in defaults, and omitted entries keep their defaults. `base.image` controls the image used to build the shared `agent-base` snapshot; it defaults to `jdxcode/mise:2026.12.16-debian`. `git.config` is optional and points to a host file copied to `/etc/gitconfig` inside each sandbox.
+
+Plugins are disabled by default and are opted into with per-plugin sections in `$XDG_CONFIG_HOME/sandy/config.toml` (or `~/.config/sandy/config.toml`) such as `[plugins.plannotator] enabled = true`; omitted sections and `enabled = false` mean disabled, and unknown plugin names are rejected. Only user config and built-in defaults control plugin enablement: project `.sandy/config.toml` files cannot enable plugins. Enabling or disabling a plugin changes the base snapshot fingerprint, so `agent-base` is rebuilt to match the active plugins.
 
 `mounts.exclude` is an optional list of glob patterns applied to all host bind mounts (the project `/workspace` mount and every `-v`/`--volume` bind mount). The built-in list is empty, so nothing is excluded by default, and a configured list replaces it. Patterns are matched relative to each bind mount's own root: `.env` and `.env.*` match that name at any depth, a trailing `/` (such as `secrets/`) matches directories only, patterns containing `/` (or a leading `/`) are anchored to the mount root, `*` and `?` match within one path segment, and `**` matches zero or more path segments. Excludes apply to the project `/workspace` bind mount and every extra host bind mount, never to named volumes. Only the user config is consulted, so a project's `.sandy/config.toml` cannot set or clear `mounts.exclude`.
 
@@ -130,7 +136,7 @@ keys = ["~/.ssh/github", "~/.ssh/gitlab"]
 
 ## Architecture
 
-sandy builds one warm `agent-base` snapshot and restores a fresh sandbox from it for each launch, layering the project, mounts, auth, network rules and agent state on top. Keeping a single shared `agent-base` snapshot (rather than one per agent/config) is an intentional shortcut to keep things simple for now; changing `[base]`, `[agents]`, or `[tools]` rebuilds it.
+sandy builds one warm `agent-base` snapshot and restores a fresh sandbox from it for each launch, layering the project, mounts, auth, network rules, enabled plugin contributions and agent state on top. Keeping a single shared `agent-base` snapshot (rather than one per agent/config) is an intentional shortcut to keep things simple for now; changing `[base]`, `[agents]`, `[tools]`, or enabled `[plugins]` rebuilds it.
 
 See [docs/architecture.md](docs/architecture.md) for the [architecture diagram](docs/architecture.svg) and the snapshot/sandbox lifecycle.
 

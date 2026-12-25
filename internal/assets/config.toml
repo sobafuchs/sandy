@@ -24,6 +24,12 @@ go = "1.27"
 claude = "2"
 opencode = "2"
 
+# Built-in plugins are disabled by default. Enable them per plugin in your user
+# config; project .sandy/config.toml files cannot enable plugins. Changing the
+# enabled plugins rebuilds the shared agent-base snapshot.
+# [plugins.plannotator]
+# enabled = true
+
 # Optional host git config file copied to /etc/gitconfig in every sandbox.
 # [git]
 # config = "~/.gitconfig"

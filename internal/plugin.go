@@ -1,6 +1,10 @@
 package sandy
 
-import "context"
+import (
+	"context"
+	"fmt"
+	"sort"
+)
 
 // Plugin is a built-in sandy capability compiled into the binary. A plugin can
 // contribute to the shared agent-base snapshot, per-agent provisioning, and each
@@ -89,4 +93,26 @@ func (r PluginRegistry) Lookup(name string) (Plugin, bool) {
 		}
 	}
 	return nil, false
+}
+
+// Enabled returns the plugins whose configuration enables them, in registry
+// order. Unknown configured plugin names are rejected.
+func (r PluginRegistry) Enabled(config map[string]PluginSettings) ([]Plugin, error) {
+	names := make([]string, 0, len(config))
+	for name := range config {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if _, ok := r.Lookup(name); !ok {
+			return nil, fmt.Errorf("unknown plugin %q in plugins configuration", name)
+		}
+	}
+	enabled := make([]Plugin, 0, len(r.plugins))
+	for _, plugin := range r.plugins {
+		if config[plugin.Name()].Enabled {
+			enabled = append(enabled, plugin)
+		}
+	}
+	return enabled, nil
 }
