@@ -45,6 +45,7 @@ class Sandy < Formula
 
   test do
     assert_match "usage: sandy", shell_output("#{bin}/sandy help")
-    assert_match "sandy version", shell_output("#{bin}/sandy version")
+    # Re-add a `sandy version` assertion at the next release bump:
+    # v0.1.0 predates the version command.
   end
 end
