@@ -8,8 +8,8 @@ import (
 )
 
 // ProvisionAgent installs the agent's plugins and config into its named volumes.
-func ProvisionAgent(ctx context.Context, host Host, engine Engine, agent Agent, assetsDir, gitConfig string) error {
-	spec, err := provisionRestoreSpec(agent)
+func ProvisionAgent(ctx context.Context, host Host, engine Engine, agent Agent, assetsDir, gitConfig string, resources ResourcesSettings) error {
+	spec, err := provisionRestoreSpec(agent, resources)
 	if err != nil {
 		return err
 	}
@@ -43,10 +43,10 @@ func agentTitle(agent Agent) string {
 	return "OpenCode"
 }
 
-func provisionRestoreSpec(agent Agent) (RestoreSpec, error) {
+func provisionRestoreSpec(agent Agent, resources ResourcesSettings) (RestoreSpec, error) {
 	spec := RestoreSpec{
-		CPUs:       2,
-		MemoryMiB:  2048,
+		CPUs:       resources.CPUs,
+		MemoryMiB:  resources.MemoryMiB,
 		Restricted: true,
 		Mounts:     map[string]MountSpec{},
 		Env:        sandboxEnv(agent),

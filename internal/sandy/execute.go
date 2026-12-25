@@ -27,14 +27,14 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		return err
 	}
 
-	if err := EnsureAgentBase(ctx, host, engine, settings.Base.Image, settings.Agents.Enabled, settings.Tools, assetsDir); err != nil {
+	if err := EnsureAgentBase(ctx, host, engine, settings.Base.Image, settings.Agents.Enabled, settings.Tools, settings.Resources, assetsDir); err != nil {
 		return err
 	}
 	gitConfig, err := loadGitConfig(host, settings.Git.Config)
 	if err != nil {
 		return err
 	}
-	if err := ProvisionAgent(ctx, host, engine, cfg.Agent, assetsDir, gitConfig); err != nil {
+	if err := ProvisionAgent(ctx, host, engine, cfg.Agent, assetsDir, gitConfig, settings.Resources); err != nil {
 		return err
 	}
 
@@ -107,6 +107,8 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		OpencodePort:    claim.OpencodePort,
 		BridgeDir:       claim.BridgeDir,
 		SSHAgentSocket:  sshSocket,
+		CPUs:            settings.Resources.CPUs,
+		MemoryMiB:       settings.Resources.MemoryMiB,
 	}
 
 	sb, err := engine.LaunchSandbox(

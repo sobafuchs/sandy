@@ -5,6 +5,11 @@
 [agents]
 enabled = ["claude", "opencode"]
 
+# CPU and memory allocated to every VM. Format for memory: "4G", "512M", etc.
+[resources]
+cpus = 2
+memory = "4G"
+
 # Base image used to build the shared agent-base snapshot.
 [base]
 image = "jdxcode/mise:2026.12.16-debian"

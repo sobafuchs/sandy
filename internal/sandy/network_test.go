@@ -82,6 +82,9 @@ func TestDefaultSettings(t *testing.T) {
 		settings.Tools.Postgresql != "17" || settings.Tools.Claude != "2" || settings.Tools.Opencode != "2" {
 		t.Fatalf("tools = %+v", settings.Tools)
 	}
+	if settings.Resources.CPUs != 2 || settings.Resources.MemoryMiB != 4096 {
+		t.Fatalf("resources = %+v", settings.Resources)
+	}
 }
 
 func TestParseAgentsOverride(t *testing.T) {
@@ -129,6 +132,10 @@ keys = ["~/.ssh/github", "~/.ssh/work"]
 [git]
 config = "~/.gitconfig"
 
+[resources]
+cpus = 4
+memory = "8G"
+
 [tools]
 node = "22"
 python = "3.12"
@@ -150,6 +157,9 @@ opencode = "2.6.7"
 	if settings.Base.Image != "debian:bookworm" {
 		t.Fatalf("base image = %q", settings.Base.Image)
 	}
+	if settings.Resources.CPUs != 4 || settings.Resources.MemoryMiB != 8192 {
+		t.Fatalf("resources = %+v", settings.Resources)
+	}
 	if !settings.Network.Strict {
 		t.Fatal("expected strict true override")
 	}
@@ -164,6 +174,30 @@ opencode = "2.6.7"
 	}
 	if len(settings.SSH.Keys) != 2 || settings.SSH.Keys[1] != "~/.ssh/work" {
 		t.Fatalf("ssh keys = %v", settings.SSH.Keys)
+	}
+}
+
+func TestParseMemoryMiB(t *testing.T) {
+	for input, want := range map[string]int{
+		"4G":    4096,
+		"4GB":   4096,
+		"4GiB":  4096,
+		"512M":  512,
+		"2MiB":  2,
+		"1024":  1024,
+		"1.5G":  0,
+		"bogus": 0,
+	} {
+		got, err := parseMemoryMiB(input)
+		if want == 0 {
+			if err == nil {
+				t.Fatalf("parseMemoryMiB(%q) = %d, want error", input, got)
+			}
+			continue
+		}
+		if err != nil || got != want {
+			t.Fatalf("parseMemoryMiB(%q) = %d, %v; want %d", input, got, err, want)
+		}
 	}
 }
 

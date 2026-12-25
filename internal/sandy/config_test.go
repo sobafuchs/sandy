@@ -13,13 +13,15 @@ func TestRestoreSpecClaude(t *testing.T) {
 		PlannotatorPort: 19432,
 		BridgeDir:       "/home/u/.cache/microsandbox/plannotator-browser/19432",
 		SSHAgentSocket:  "/home/u/.ssh/sandbox-agent.sock",
+		CPUs:            2,
+		MemoryMiB:       4096,
 	}
 	spec := vm.RestoreSpec()
 
 	if spec.Workdir != "/workspace" {
 		t.Fatalf("workdir = %q", spec.Workdir)
 	}
-	if spec.CPUs != 2 || spec.MemoryMiB != 2048 || !spec.Restricted {
+	if spec.CPUs != 2 || spec.MemoryMiB != 4096 || !spec.Restricted {
 		t.Fatalf("resources = %+v", spec)
 	}
 	if len(spec.Ports) != 1 || spec.Ports[0] != (PortSpec{HostPort: 19432, GuestPort: 19432}) {
@@ -60,6 +62,8 @@ func TestRestoreSpecOpencode(t *testing.T) {
 		OpencodePort:    49376,
 		BridgeDir:       "/home/u/.cache/microsandbox/plannotator-browser/19433",
 		SSHAgentSocket:  "/home/u/.ssh/opencode-agent.sock",
+		CPUs:            2,
+		MemoryMiB:       4096,
 	}
 	spec := vm.RestoreSpec()
 

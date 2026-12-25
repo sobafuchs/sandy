@@ -29,6 +29,8 @@ type VMConfig struct {
 	OpencodePort    int
 	BridgeDir       string
 	SSHAgentSocket  string
+	CPUs            int
+	MemoryMiB       int
 }
 
 // RestoreSpec builds the SDK restore request for this VM.
@@ -59,8 +61,8 @@ func (v VMConfig) RestoreSpec() RestoreSpec {
 	}
 
 	return RestoreSpec{
-		CPUs:       2,
-		MemoryMiB:  2048,
+		CPUs:       v.CPUs,
+		MemoryMiB:  v.MemoryMiB,
 		Restricted: true,
 		Env:        env,
 		Workdir:    "/workspace",

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 	"gopkg.in/yaml.v3"
@@ -41,13 +43,19 @@ type ToolsSettings struct {
 	Opencode   string
 }
 
+type ResourcesSettings struct {
+	CPUs      int
+	MemoryMiB int
+}
+
 type Settings struct {
-	Agents  AgentsSettings
-	Base    BaseSettings
-	Git     GitSettings
-	Network NetworkSettings
-	SSH     SSHSettings
-	Tools   ToolsSettings
+	Agents    AgentsSettings
+	Base      BaseSettings
+	Git       GitSettings
+	Network   NetworkSettings
+	Resources ResourcesSettings
+	SSH       SSHSettings
+	Tools     ToolsSettings
 }
 
 func (s Settings) AgentEnabled(agent Agent) bool {
@@ -99,6 +107,10 @@ type tomlConfig struct {
 		Strict *bool     `toml:"strict"`
 		Allow  *[]string `toml:"allow"`
 	} `toml:"network"`
+	Resources struct {
+		CPUs   *int    `toml:"cpus"`
+		Memory *string `toml:"memory"`
+	} `toml:"resources"`
 	SSH struct {
 		Keys *[]string `toml:"keys"`
 	} `toml:"ssh"`
@@ -159,6 +171,10 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 			Policy: "public",
 			Strict: false,
 		},
+		Resources: ResourcesSettings{
+			CPUs:      2,
+			MemoryMiB: 4096,
+		},
 		Tools: ToolsSettings{
 			Node:       "24",
 			Python:     "3.15",
@@ -189,6 +205,19 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 			}
 		}
 		settings.Agents.Enabled = enabled
+	}
+	if raw.Resources.CPUs != nil {
+		if *raw.Resources.CPUs <= 0 || *raw.Resources.CPUs > 255 {
+			return Settings{}, fmt.Errorf("resources.cpus must be between 1 and 255")
+		}
+		settings.Resources.CPUs = *raw.Resources.CPUs
+	}
+	if raw.Resources.Memory != nil {
+		mib, err := parseMemoryMiB(*raw.Resources.Memory)
+		if err != nil {
+			return Settings{}, err
+		}
+		settings.Resources.MemoryMiB = mib
 	}
 	if raw.Base.Image != "" {
 		settings.Base.Image = raw.Base.Image
@@ -246,6 +275,37 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 		settings.SSH.Keys = append([]string{}, (*raw.SSH.Keys)...)
 	}
 	return settings, nil
+}
+
+func parseMemoryMiB(value string) (int, error) {
+	raw := strings.TrimSpace(strings.ToUpper(value))
+	if raw == "" {
+		return 0, errors.New("resources.memory must not be empty")
+	}
+	multiplier := 1
+	suffixes := []struct {
+		suffix string
+		mult   int
+	}{
+		{"GIB", 1024},
+		{"GB", 1024},
+		{"G", 1024},
+		{"MIB", 1},
+		{"MB", 1},
+		{"M", 1},
+	}
+	for _, s := range suffixes {
+		if strings.HasSuffix(raw, s.suffix) {
+			raw = strings.TrimSuffix(raw, s.suffix)
+			multiplier = s.mult
+			break
+		}
+	}
+	amount, err := strconv.Atoi(raw)
+	if err != nil || amount <= 0 {
+		return 0, fmt.Errorf("invalid resources.memory %q", value)
+	}
+	return amount * multiplier, nil
 }
 
 // NetworkYAML renders the sandbox config accepted by `msb --file`.

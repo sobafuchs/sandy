@@ -44,7 +44,7 @@ func agentBaseFingerprint(image string, agents []Agent, tools ToolsSettings, pre
 
 // EnsureAgentBase builds the warm snapshot shared by every VM, or reuses it when
 // the fingerprint matches the version recorded in the guest.
-func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string, agents []Agent, tools ToolsSettings, assetsDir string) error {
+func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string, agents []Agent, tools ToolsSettings, resources ResourcesSettings, assetsDir string) error {
 	if image == "" {
 		image = defaultAgentBaseImage
 	}
@@ -65,7 +65,7 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 
 	if data, err := host.ReadFile(stamp); err == nil && strings.TrimSpace(string(data)) == fingerprint {
 		if exists, existsErr := engine.SnapshotExists(ctx, baseName()); existsErr == nil && exists {
-			if verifyErr := verifyAgentBase(ctx, engine, fingerprint); verifyErr == nil {
+			if verifyErr := verifyAgentBase(ctx, engine, fingerprint, resources); verifyErr == nil {
 				return nil
 			}
 		}
@@ -81,8 +81,8 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 	buildName := "agent-base-build"
 	build, err := engine.CreateSandbox(ctx, buildName, SandboxSpec{
 		Image:      image,
-		CPUs:       2,
-		MemoryMiB:  2048,
+		CPUs:       resources.CPUs,
+		MemoryMiB:  resources.MemoryMiB,
 		Restricted: true,
 		Env: map[string]string{
 			"SANDY_AGENTS":             strings.Join(sortedAgentNames(agents), " "),
@@ -127,11 +127,11 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 	return host.WriteFile(stamp, []byte(fingerprint+"\n"), 0o644)
 }
 
-func verifyAgentBase(ctx context.Context, engine Engine, fingerprint string) error {
+func verifyAgentBase(ctx context.Context, engine Engine, fingerprint string, resources ResourcesSettings) error {
 	name := fmt.Sprintf("agent-base-verify-%d", time.Now().UnixNano())
 	sb, err := engine.SpawnSandbox(ctx, baseName(), name, RestoreSpec{
-		CPUs:       2,
-		MemoryMiB:  2048,
+		CPUs:       resources.CPUs,
+		MemoryMiB:  resources.MemoryMiB,
 		Restricted: true,
 	})
 	if err != nil {
