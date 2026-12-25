@@ -23,15 +23,22 @@ func TestLoadGitConfigExpandsHome(t *testing.T) {
 
 func TestRestoreSpecClaude(t *testing.T) {
 	vm := VMConfig{
-		Agent:           AgentClaude,
-		VMName:          "dotfiles-1",
-		ProjectDir:      "/host/dotfiles",
-		Mounts:          map[string]MountSpec{"/workspace/extra": {Kind: MountBind, Source: "/host/extra"}},
-		PlannotatorPort: 19432,
-		BridgeDir:       "/home/u/.cache/sandy/plannotator-browser/19432",
-		SSHAgentSocket:  "/home/u/.ssh/sandbox-agent.sock",
-		CPUs:            2,
-		MemoryMiB:       4096,
+		Agent:      AgentClaude,
+		VMName:     "dotfiles-1",
+		ProjectDir: "/host/dotfiles",
+		Mounts:     map[string]MountSpec{"/workspace/extra": {Kind: MountBind, Source: "/host/extra"}},
+		PluginEnv: map[string]string{
+			"PLANNOTATOR_PORT":     "19432",
+			"PLANNOTATOR_DATA_DIR": "/root/.local/share/plannotator",
+		},
+		PluginMounts: map[string]MountSpec{
+			"/root/.local/share/plannotator": {Kind: MountNamed, Source: "plannotator-data"},
+			"/run/plannotator-browser":       {Kind: MountBind, Source: "/home/u/.cache/sandy/plannotator-browser/19432"},
+		},
+		PluginPorts:    []PortSpec{{HostPort: 19432, GuestPort: 19432}},
+		SSHAgentSocket: "/home/u/.ssh/sandbox-agent.sock",
+		CPUs:           2,
+		MemoryMiB:      4096,
 	}
 	spec := vm.RestoreSpec()
 
@@ -78,15 +85,22 @@ func TestRestoreSpecClaude(t *testing.T) {
 
 func TestRestoreSpecOpencode(t *testing.T) {
 	vm := VMConfig{
-		Agent:           AgentOpencode,
-		VMName:          "foo-2",
-		ProjectDir:      "/host/foo",
-		PlannotatorPort: 19433,
-		OpencodePort:    49376,
-		BridgeDir:       "/home/u/.cache/sandy/plannotator-browser/19433",
-		SSHAgentSocket:  "/home/u/.ssh/opencode-agent.sock",
-		CPUs:            2,
-		MemoryMiB:       4096,
+		Agent:      AgentOpencode,
+		VMName:     "foo-2",
+		ProjectDir: "/host/foo",
+		PluginEnv: map[string]string{
+			"PLANNOTATOR_PORT":     "19433",
+			"PLANNOTATOR_DATA_DIR": "/root/.local/share/plannotator",
+		},
+		PluginMounts: map[string]MountSpec{
+			"/root/.local/share/plannotator": {Kind: MountNamed, Source: "plannotator-data"},
+			"/run/plannotator-browser":       {Kind: MountBind, Source: "/home/u/.cache/sandy/plannotator-browser/19433"},
+		},
+		PluginPorts:    []PortSpec{{HostPort: 19433, GuestPort: 19433}},
+		OpencodePort:   49376,
+		SSHAgentSocket: "/home/u/.ssh/opencode-agent.sock",
+		CPUs:           2,
+		MemoryMiB:      4096,
 	}
 	spec := vm.RestoreSpec()
 

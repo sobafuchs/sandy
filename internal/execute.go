@@ -9,6 +9,7 @@ import (
 
 // Execute runs the full sandbox lifecycle for the parsed command.
 func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
+	plugins := BuiltinPlugins()
 	projectDir, err := filepath.Abs(cfg.Dir)
 	if err != nil {
 		return err
@@ -34,14 +35,14 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		return err
 	}
 
-	if err := EnsureAgentBase(ctx, host, engine, settings.Base.Image, settings.Agents.Enabled, settings.Tools, settings.Resources, assetsDir); err != nil {
+	if err := EnsureAgentBase(ctx, host, engine, settings.Base.Image, settings.Agents.Enabled, settings.Tools, settings.Resources, assetsDir, plugins.All()); err != nil {
 		return err
 	}
 	gitConfig, err := loadGitConfig(host, settings.Git.Config)
 	if err != nil {
 		return err
 	}
-	if err := ProvisionAgent(ctx, host, engine, cfg.Agent, assetsDir, gitConfig, settings.Resources); err != nil {
+	if err := ProvisionAgent(ctx, host, engine, cfg.Agent, assetsDir, gitConfig, settings.Resources, plugins.All()); err != nil {
 		return err
 	}
 
@@ -72,39 +73,75 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		prepareOpencodeAuth(ctx, host)
 	}
 
-	opencodePortCheck := 0
-	if cfg.Agent == AgentOpencode {
-		opencodePortCheck = OpencodeGuestPort
-	}
 	cacheDir, err := CacheDir(host)
 	if err != nil {
 		return err
 	}
-	bridgeRoot := filepath.Join(cacheDir, "plannotator-browser")
-	claim, err := ClaimPort(host, bridgeRoot, opencodePortCheck)
-	if err != nil {
-		return err
-	}
-	defer claim.Cleanup(host)
 
-	WatchBridge(ctx, host, claim.BridgeDir)
+	var cleanups []func(Host)
+	defer func() {
+		for _, cleanup := range cleanups {
+			cleanup(host)
+		}
+	}()
+	pluginEnv := map[string]string{}
+	pluginMounts := map[string]MountSpec{}
+	var pluginPorts []PortSpec
+	var pluginFiles []GuestFile
+	var launches []LaunchContribution
+	slot := 1
+	for _, plugin := range plugins.All() {
+		launch, launchErr := plugin.Launch(LaunchContext{
+			Host:       host,
+			Agent:      cfg.Agent,
+			ProjectDir: projectDir,
+			CacheDir:   cacheDir,
+		})
+		if launch.Cleanup != nil {
+			cleanups = append(cleanups, launch.Cleanup)
+		}
+		if launchErr != nil {
+			return launchErr
+		}
+		launches = append(launches, launch)
+		if launch.Slot > 0 {
+			slot = launch.Slot
+		}
+		for key, value := range launch.Env {
+			pluginEnv[key] = value
+		}
+		for dest, mount := range launch.Mounts {
+			pluginMounts[dest] = mount
+		}
+		pluginPorts = append(pluginPorts, launch.Ports...)
+		pluginFiles = append(pluginFiles, launch.Files...)
+	}
+	for _, launch := range launches {
+		if launch.Watch != nil {
+			launch.Watch(ctx, host)
+		}
+	}
+
+	opencodeHostPort := 0
 	if cfg.Agent == AgentOpencode {
-		host.Printf("OpenCode: http://localhost:%d\n", claim.OpencodePort)
+		opencodeHostPort = opencodeHostStart + slot - 1
+		host.Printf("OpenCode: http://localhost:%d\n", opencodeHostPort)
 	}
 
-	vmName := NameVM(projectDir, claim.Port-plannotatorPortStart+1)
+	vmName := NameVM(projectDir, slot)
 	vm := VMConfig{
-		Agent:           cfg.Agent,
-		VMName:          vmName,
-		AssetsDir:       assetsDir,
-		ProjectDir:      projectDir,
-		Mounts:          extraMounts,
-		PlannotatorPort: claim.Port,
-		OpencodePort:    claim.OpencodePort,
-		BridgeDir:       claim.BridgeDir,
-		SSHAgentSocket:  sshSocket,
-		CPUs:            settings.Resources.CPUs,
-		MemoryMiB:       settings.Resources.MemoryMiB,
+		Agent:          cfg.Agent,
+		VMName:         vmName,
+		AssetsDir:      assetsDir,
+		ProjectDir:     projectDir,
+		Mounts:         extraMounts,
+		PluginEnv:      pluginEnv,
+		PluginMounts:   pluginMounts,
+		PluginPorts:    pluginPorts,
+		OpencodePort:   opencodeHostPort,
+		SSHAgentSocket: sshSocket,
+		CPUs:           settings.Resources.CPUs,
+		MemoryMiB:      settings.Resources.MemoryMiB,
 	}
 
 	spec := vm.RestoreSpec()
@@ -138,7 +175,7 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		}
 	}
 
-	if err := copyGuestFiles(ctx, host, sb, cfg.Agent, assetsDir, gitConfig, true); err != nil {
+	if err := copyGuestFiles(ctx, host, sb, cfg.Agent, gitConfig, true, pluginFiles); err != nil {
 		return err
 	}
 

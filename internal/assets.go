@@ -2,7 +2,6 @@ package sandy
 
 import (
 	"embed"
-	"io/fs"
 	"path/filepath"
 )
 
@@ -31,7 +30,7 @@ func RuntimeDir(host Host) (string, error) {
 }
 
 // AssetsDir writes the embedded VM config to a cache folder and returns its path.
-// The VM-side files (network rules, sandbox profile, presenter) are read from there.
+// Plugins own any additional VM-side files they contribute.
 func AssetsDir(host Host) (string, error) {
 	cacheDir, err := CacheDir(host)
 	if err != nil {
@@ -54,11 +53,7 @@ func AssetsDir(host Host) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		perm := fs.FileMode(0o644)
-		if entry.Name() == "plannotator-presenter.sh" {
-			perm = 0o755
-		}
-		if err := host.WriteFile(filepath.Join(dir, entry.Name()), data, perm); err != nil {
+		if err := host.WriteFile(filepath.Join(dir, entry.Name()), data, 0o644); err != nil {
 			return "", err
 		}
 	}

@@ -136,19 +136,19 @@ func (osHost) ProcessAlive(pid int) bool {
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
-func (osHost) OpenURL(url string) {
+func (osHost) OpenURL(label, url string) {
 	cmd := browserCommand(url)
 	if cmd == nil {
-		fmt.Printf("Plannotator: %s\n", url)
+		fmt.Printf("%s: %s\n", label, url)
 		return
 	}
 	if err := cmd.Start(); err != nil {
-		fmt.Printf("Plannotator: %s\n", url)
+		fmt.Printf("%s: %s\n", label, url)
 		return
 	}
 	go func() {
 		if err := cmd.Wait(); err != nil {
-			fmt.Printf("Plannotator: %s\n", url)
+			fmt.Printf("%s: %s\n", label, url)
 		}
 	}()
 }
