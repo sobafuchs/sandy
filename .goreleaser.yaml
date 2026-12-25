@@ -1,0 +1,63 @@
+# GoReleaser configuration for sandy.
+#
+# sandy requires cgo (the microsandbox Go SDK embeds a Rust FFI library), so
+# every target must be built on a matching native runner:
+#   linux/amd64   -> ubuntu-latest
+#   linux/arm64   -> ubuntu-24.04-arm
+#   darwin/arm64  -> macos-14 (Apple Silicon)
+#
+# In CI, run `goreleaser release --clean --split` on each runner (with the
+# matching GOOS/GOARCH or --single-target) so the artifacts are merged into a
+# single release. Running `goreleaser release` locally will only work for the
+# current platform.
+version: 2
+
+project_name: sandy
+
+builds:
+  - id: sandy
+    main: .
+    binary: sandy
+    env:
+      - CGO_ENABLED=1
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    # microsandbox only ships FFI libraries for these three targets.
+    ignore:
+      - goos: darwin
+        goarch: amd64
+
+archives:
+  - id: sandy
+    formats:
+      - tar.gz
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+
+release:
+  prerelease: auto
