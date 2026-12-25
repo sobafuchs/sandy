@@ -4,7 +4,7 @@
 # every target must be built on a matching native runner:
 #   linux/amd64   -> ubuntu-latest
 #   linux/arm64   -> ubuntu-24.04-arm
-#   darwin/arm64  -> macos-latest (Apple Silicon)
+#   darwin/arm64  -> macos-15 (Apple Silicon)
 #
 # In CI, each runner runs `goreleaser build --single-target` (with the matching
 # GOOS/GOARCH), packages the binary, and uploads it as an artifact; the publish
