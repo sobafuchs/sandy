@@ -18,10 +18,14 @@ const (
 const Usage = `usage: sandy opencode [-v SOURCE:DEST[:OPTIONS]]... [DIR]
        sandy claude [-v SOURCE:DEST[:OPTIONS]]... [DIR]
        sandy [DIR]
+       sandy clean
        sandy version
        sandy help`
 
 var ErrHelp = errors.New("help requested")
+
+// ErrClean requests the flag-less stale-claim/leftover-sandbox cleanup.
+var ErrClean = errors.New("clean requested")
 
 type Config struct {
 	Agent  Agent
@@ -39,6 +43,9 @@ func ParseArgs(args []string) (Config, error) {
 
 	if len(args) == 1 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help") {
 		return cfg, ErrHelp
+	}
+	if len(args) == 1 && args[0] == "clean" {
+		return cfg, ErrClean
 	}
 
 	for i := 0; i < len(args); i++ {

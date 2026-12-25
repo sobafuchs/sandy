@@ -84,6 +84,7 @@ type contributionTestEngine struct {
 	spawned       []RestoreSpec
 	launched      []RestoreSpec
 	removedGroups []string
+	removedNames  []string
 	sandboxes     []*contributionTestSandbox
 }
 
@@ -117,6 +118,17 @@ func (e *contributionTestEngine) SnapshotExists(context.Context, string) (bool, 
 
 func (e *contributionTestEngine) RemoveSnapshotGroup(_ context.Context, group string) error {
 	e.removedGroups = append(e.removedGroups, group)
+	return nil
+}
+
+func (e *contributionTestEngine) RuntimeInstalled() bool { return true }
+
+func (e *contributionTestEngine) ListSandboxNames(context.Context) ([]string, error) {
+	return nil, nil
+}
+
+func (e *contributionTestEngine) RemoveSandbox(_ context.Context, name string) error {
+	e.removedNames = append(e.removedNames, name)
 	return nil
 }
 

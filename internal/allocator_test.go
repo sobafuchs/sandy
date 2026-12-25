@@ -1,7 +1,11 @@
 package sandy
 
 import (
+	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,6 +19,10 @@ type allocatorTestHost struct {
 	ports  map[int]bool
 	alive  map[int]bool
 	sleeps int
+	env    map[string]string
+	home   string
+	out    strings.Builder
+	errOut strings.Builder
 }
 
 func newAllocatorTestHost() *allocatorTestHost {
@@ -23,7 +31,64 @@ func newAllocatorTestHost() *allocatorTestHost {
 		dirs:  map[string]bool{},
 		ports: map[int]bool{},
 		alive: map[int]bool{},
+		env:   map[string]string{},
+		home:  "/home/u",
 	}
+}
+
+func (h *allocatorTestHost) Getenv(key string) string { return h.env[key] }
+
+func (h *allocatorTestHost) HomeDir() (string, error) { return h.home, nil }
+
+func (h *allocatorTestHost) Printf(format string, args ...any) {
+	fmt.Fprintf(&h.out, format, args...)
+}
+
+func (h *allocatorTestHost) PrintfErr(format string, args ...any) {
+	fmt.Fprintf(&h.errOut, format, args...)
+}
+
+type fakeDirEntry struct {
+	name string
+	dir  bool
+}
+
+func (e fakeDirEntry) Name() string               { return e.name }
+func (e fakeDirEntry) IsDir() bool                { return e.dir }
+func (e fakeDirEntry) Type() fs.FileMode          { return 0 }
+func (e fakeDirEntry) Info() (fs.FileInfo, error) { return nil, nil }
+
+// ReadDir derives entries from the fake file/dir maps so tests can
+// describe a cache tree by seeding paths.
+func (h *allocatorTestHost) ReadDir(path string) ([]fs.DirEntry, error) {
+	seen := map[string]bool{}
+	var entries []fs.DirEntry
+	add := func(name string, isDir bool) {
+		if seen[name] {
+			return
+		}
+		seen[name] = true
+		entries = append(entries, fakeDirEntry{name: name, dir: isDir})
+	}
+	consider := func(p string, isDir bool) {
+		if filepath.Dir(p) == path {
+			add(filepath.Base(p), isDir)
+			return
+		}
+		if rel, err := filepath.Rel(path, p); err == nil && !strings.HasPrefix(rel, "..") {
+			if first, _, found := strings.Cut(rel, "/"); found {
+				add(first, true)
+			}
+		}
+	}
+	for p := range h.dirs {
+		consider(p, true)
+	}
+	for p := range h.files {
+		consider(p, false)
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	return entries, nil
 }
 
 func (h *allocatorTestHost) ReadFile(path string) ([]byte, error) {
