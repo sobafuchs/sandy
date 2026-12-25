@@ -30,7 +30,6 @@ type VMConfig struct {
 	OpencodePort    int
 	BridgeDir       string
 	SSHAgentSocket  string
-	Network         *NetworkConfig
 }
 
 // RestoreSpec builds the SDK restore request for this VM.
@@ -65,7 +64,6 @@ func (v VMConfig) RestoreSpec() RestoreSpec {
 		Restricted: true,
 		Env:        env,
 		Workdir:    "/workspace",
-		Network:    v.Network,
 		Mounts:     mounts,
 		Ports:      ports,
 		Vsock:      vsock,
@@ -151,11 +149,4 @@ func NameVM(dir string, slot int) string {
 		name = "vm"
 	}
 	return fmt.Sprintf("%s-%d", name, slot)
-}
-
-func networkFile(assetsDir string, agent Agent) string {
-	if agent == AgentClaude {
-		return filepath.Join(assetsDir, "claude-net.yaml")
-	}
-	return filepath.Join(assetsDir, "opencode-net.yaml")
 }

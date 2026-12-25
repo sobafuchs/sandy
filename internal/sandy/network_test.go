@@ -2,6 +2,7 @@ package sandy
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -74,32 +75,56 @@ func TestParseMount(t *testing.T) {
 	}
 }
 
-func TestParseNetworkYAML(t *testing.T) {
-	data := []byte(`network:
-  policy: public
-  strict: false
-  allow:
-    - "*.opencode.ai:tcp:443"
-    - "*.opentunnel.xyz"
-    - "deb.debian.org:tcp:80"
-`)
-	net, err := ParseNetworkYAML(data)
+func TestDefaultSettings(t *testing.T) {
+	settings, err := DefaultSettings()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !net.DisableStrict {
-		t.Fatal("expected strict false")
+	if settings.Network.Policy != "public" || settings.Network.Strict {
+		t.Fatalf("network = %+v", settings.Network)
 	}
-	if net.DefaultEgress != "deny" || net.DefaultIngress != "allow" {
-		t.Fatalf("defaults = %+v", net)
+	if len(settings.Network.Allow) == 0 {
+		t.Fatal("default allowlist is empty")
 	}
-	if len(net.Rules) != 3 {
-		t.Fatalf("rules = %+v", net.Rules)
+
+}
+
+func TestParseSettingsOverride(t *testing.T) {
+	defaults, err := DefaultSettings()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if r := net.Rules[0]; r.Destination != "*.opencode.ai" || r.Port != "443" || len(r.Protocols) != 1 || r.Protocols[0] != "tcp" {
-		t.Fatalf("rule = %+v", r)
+	settings, err := parseSettings([]byte(`
+[network]
+strict = true
+allow = ["example.com:tcp:443"]
+`), &defaults)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if r := net.Rules[1]; r.Destination != "*.opentunnel.xyz" || r.Port != "" || len(r.Protocols) != 0 {
-		t.Fatalf("rule = %+v", r)
+	if !settings.Network.Strict {
+		t.Fatal("expected strict true override")
+	}
+	if len(settings.Network.Allow) != 1 || settings.Network.Allow[0] != "example.com:tcp:443" {
+		t.Fatalf("allow = %+v", settings.Network.Allow)
+	}
+	if settings.Network.Policy != "public" {
+		t.Fatalf("policy = %q", settings.Network.Policy)
+	}
+}
+
+func TestNetworkYAML(t *testing.T) {
+	settings, err := DefaultSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := settings.NetworkYAML()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"policy: public", "strict: false", "*.opencode.ai:tcp:443"} {
+		if !strings.Contains(string(out), want) {
+			t.Fatalf("missing %q in:\n%s", want, out)
+		}
 	}
 }

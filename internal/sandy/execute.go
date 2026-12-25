@@ -32,11 +32,11 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		return err
 	}
 
-	networkData, err := host.ReadFile(networkFile(assetsDir, cfg.Agent))
+	settings, err := LoadSettings(host)
 	if err != nil {
 		return err
 	}
-	network, err := ParseNetworkYAML(networkData)
+	networkYAML, err := settings.NetworkYAML()
 	if err != nil {
 		return err
 	}
@@ -106,10 +106,16 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		OpencodePort:    claim.OpencodePort,
 		BridgeDir:       claim.BridgeDir,
 		SSHAgentSocket:  sshSocket,
-		Network:         network,
 	}
 
-	sb, err := engine.SpawnSandbox(ctx, baseName(profile), vmName, vm.RestoreSpec())
+	sb, err := engine.LaunchSandbox(
+		ctx,
+		baseName(profile),
+		vmName,
+		vm.RestoreSpec(),
+		networkYAML,
+		filepath.Join(assetsDir, "restricted.yaml"),
+	)
 	if err != nil {
 		return err
 	}

@@ -14,7 +14,6 @@ func TestRestoreSpecClaude(t *testing.T) {
 		PlannotatorPort: 19432,
 		BridgeDir:       "/home/u/.cache/microsandbox/plannotator-browser/19432",
 		SSHAgentSocket:  "/home/u/.ssh/sandbox-agent.sock",
-		Network:         &NetworkConfig{DefaultEgress: "deny", DefaultIngress: "allow", DisableStrict: true},
 	}
 	spec := vm.RestoreSpec()
 

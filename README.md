@@ -23,6 +23,23 @@ The CLI uses the microsandbox Go SDK (`github.com/superradcompany/microsandbox/s
 
 `sandy` unfortunately requires cgo (`CGO_ENABLED=1`, plus Xcode command line tools/clang on macOS). This is a requirement of the microsandbox Go SDK, not something sandy does directly: microsandbox's Go bindings call a bundled Rust FFI library (extracted and loaded at runtime) through a cgo bridge, so the SDK cannot be built with `CGO_ENABLED=0`.
 
+## Configuration
+
+The network allowlist lives in `$XDG_CONFIG_HOME/sandy/config.toml` (or `~/.config/sandy/config.toml`). If the file is absent, built-in defaults are used.
+
+```toml
+[network]
+policy = "public"
+strict = false
+allow = [
+  "*.opencode.ai:tcp:443",
+  "github.com:tcp:443",
+  "github.com:tcp:22",
+]
+```
+
+Entries use the microsandbox syntax: `"host"`, `"*.host"` (includes the host itself), or `"host:tcp:port"`.
+
 ## Architecture
 
 sandy builds one warm `agent-base-<profile>` snapshot per profile and restores a fresh sandbox from it for each launch, layering the project, mounts, auth, network rules and agent state on top.

@@ -1,11 +1,30 @@
 package sandy
 
 import (
-	"fmt"
-	"strings"
+	"errors"
+	"io/fs"
+	"path/filepath"
 
+	"github.com/BurntSushi/toml"
 	"gopkg.in/yaml.v3"
 )
+
+type NetworkSettings struct {
+	Policy string
+	Strict bool
+	Allow  []string
+}
+
+type Settings struct {
+	Network NetworkSettings
+}
+
+type NetworkConfig struct {
+	Rules          []PolicyRule
+	DefaultEgress  string
+	DefaultIngress string
+	DisableStrict  bool
+}
 
 type PolicyRule struct {
 	Action      string
@@ -16,92 +35,97 @@ type PolicyRule struct {
 	Port        string
 }
 
-type NetworkConfig struct {
-	Rules          []PolicyRule
-	DefaultEgress  string
-	DefaultIngress string
-	DisableStrict  bool
-}
-
-type networkYAML struct {
+type tomlConfig struct {
 	Network struct {
+		Policy string    `toml:"policy"`
+		Strict *bool     `toml:"strict"`
+		Allow  *[]string `toml:"allow"`
+	} `toml:"network"`
+}
+
+// DefaultSettings returns the built-in configuration.
+func DefaultSettings() (Settings, error) {
+	data, err := assetsFS.ReadFile("assets/config.toml")
+	if err != nil {
+		return Settings{}, err
+	}
+	return parseSettings(data, nil)
+}
+
+// LoadSettings reads $XDG_CONFIG_HOME/sandy/config.toml (or
+// ~/.config/sandy/config.toml), falling back to the built-in defaults when the
+// file does not exist. Omitted fields inherit the built-in defaults.
+func LoadSettings(host Host) (Settings, error) {
+	defaults, err := DefaultSettings()
+	if err != nil {
+		return Settings{}, err
+	}
+	path, err := ConfigFilePath(host)
+	if err != nil {
+		return Settings{}, err
+	}
+	data, err := host.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return defaults, nil
+		}
+		return Settings{}, err
+	}
+	return parseSettings(data, &defaults)
+}
+
+func ConfigFilePath(host Host) (string, error) {
+	if xdg := host.Getenv("XDG_CONFIG_HOME"); xdg != "" {
+		return filepath.Join(xdg, "sandy", "config.toml"), nil
+	}
+	home, err := host.HomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".config", "sandy", "config.toml"), nil
+}
+
+func parseSettings(data []byte, defaults *Settings) (Settings, error) {
+	settings := Settings{
+		Network: NetworkSettings{
+			Policy: "public",
+			Strict: false,
+		},
+	}
+	if defaults != nil {
+		settings = *defaults
+	}
+	var raw tomlConfig
+	if err := toml.Unmarshal(data, &raw); err != nil {
+		return Settings{}, err
+	}
+	if raw.Network.Policy != "" {
+		settings.Network.Policy = raw.Network.Policy
+	}
+	if raw.Network.Strict != nil {
+		settings.Network.Strict = *raw.Network.Strict
+	}
+	if raw.Network.Allow != nil {
+		settings.Network.Allow = append([]string{}, (*raw.Network.Allow)...)
+	}
+	return settings, nil
+}
+
+// NetworkYAML renders the sandbox config accepted by `msb --file`.
+func (s Settings) NetworkYAML() ([]byte, error) {
+	type networkEntry struct {
 		Policy string   `yaml:"policy"`
-		Strict *bool    `yaml:"strict"`
+		Strict bool     `yaml:"strict"`
 		Allow  []string `yaml:"allow"`
-	} `yaml:"network"`
-}
-
-// ParseNetworkYAML translates the launch YAML shape into the SDK network config.
-// A non-empty allow list is deny-by-default egress, matching the CLI loader.
-func ParseNetworkYAML(data []byte) (*NetworkConfig, error) {
-	var raw networkYAML
-	if err := yaml.Unmarshal(data, &raw); err != nil {
-		return nil, err
 	}
-	return networkFromParts(raw.Network.Policy, raw.Network.Strict, raw.Network.Allow)
-}
-
-func networkFromParts(policy string, strict *bool, allow []string) (*NetworkConfig, error) {
-	cfg := &NetworkConfig{
-		DefaultEgress:  "deny",
-		DefaultIngress: "allow",
+	type document struct {
+		Network networkEntry `yaml:"network"`
 	}
-	switch policy {
-	case "", "public":
-	case "none":
-		cfg.DefaultEgress = "deny"
-		cfg.DefaultIngress = "deny"
-	case "open":
-		cfg.DefaultEgress = "allow"
-		cfg.DefaultIngress = "allow"
-	default:
-		return nil, fmt.Errorf("unknown network policy %q", policy)
-	}
-	if strict != nil {
-		cfg.DisableStrict = !*strict
-	}
-
-	if len(allow) > 0 {
-		for _, entry := range allow {
-			rule, err := parseAllowRule(entry)
-			if err != nil {
-				return nil, err
-			}
-			cfg.Rules = append(cfg.Rules, rule)
-		}
-		return cfg, nil
-	}
-
-	switch policy {
-	case "public":
-		cfg.Rules = append(cfg.Rules,
-			PolicyRule{Action: "allow", Direction: "egress", Destination: "host", Protocols: []string{"udp", "tcp"}, Port: "53"},
-			PolicyRule{Action: "allow", Direction: "egress", Destination: "public"},
-		)
-	case "none":
-		cfg.DefaultEgress = "deny"
-		cfg.DefaultIngress = "deny"
-	}
-	return cfg, nil
-}
-
-func parseAllowRule(entry string) (PolicyRule, error) {
-	if entry == "dns" {
-		return PolicyRule{Action: "allow", Direction: "egress", Destination: "host", Protocols: []string{"udp", "tcp"}, Port: "53"}, nil
-	}
-	parts := strings.Split(entry, ":")
-	switch len(parts) {
-	case 1:
-		if parts[0] == "" {
-			return PolicyRule{}, fmt.Errorf("invalid network rule %q", entry)
-		}
-		return PolicyRule{Action: "allow", Direction: "egress", Destination: parts[0]}, nil
-	case 3:
-		if parts[0] == "" || (parts[1] != "tcp" && parts[1] != "udp") || parts[2] == "" {
-			return PolicyRule{}, fmt.Errorf("invalid network rule %q", entry)
-		}
-		return PolicyRule{Action: "allow", Direction: "egress", Destination: parts[0], Protocols: []string{parts[1]}, Port: parts[2]}, nil
-	default:
-		return PolicyRule{}, fmt.Errorf("invalid network rule %q", entry)
-	}
+	return yaml.Marshal(document{
+		Network: networkEntry{
+			Policy: s.Network.Policy,
+			Strict: s.Network.Strict,
+			Allow:  s.Network.Allow,
+		},
+	})
 }

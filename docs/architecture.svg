@@ -119,7 +119,7 @@
   <text x="828" y="686" class="mono">127.0.0.1:&lt;p&gt; → &lt;p&gt; Plannotator</text>
   <text x="828" y="702" class="mono">127.0.0.1:&lt;opencode&gt; → 49375</text>
   <text x="828" y="718" class="mono">vsock host ssh-agent.sock → guest 3552</text>
-  <text x="828" y="734" class="boxSub">allowlist parsed from opencode-net.yaml / claude-net.yaml</text>
+  <text x="828" y="734" class="boxSub">allowlist from ~/.config/sandy/config.toml</text>
 
   <rect x="60" y="772" width="1160" height="86" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
   <text x="76" y="794" class="boxTitle">Why this layering works</text>

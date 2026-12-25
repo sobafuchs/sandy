@@ -1,0 +1,54 @@
+# sandy configuration. This file is optional; built-in defaults are used when absent.
+# Default path: $XDG_CONFIG_HOME/sandy/config.toml or ~/.config/sandy/config.toml
+#
+# Network allowlist entries follow the microsandbox format:
+#   "host", "*.host" (includes the host itself), or "host:tcp:port"
+
+[network]
+policy = "public"
+strict = false
+allow = [
+  # OpenCode
+  "*.opencode.ai:tcp:443",
+  "*.opentunnel.xyz",
+
+  # Claude
+  "api.anthropic.com:tcp:443",
+  "claude.ai:tcp:443",
+  "platform.claude.com:tcp:443",
+  "mcp-proxy.anthropic.com:tcp:443",
+  "downloads.claude.ai:tcp:443",
+  "code.claude.com:tcp:443",
+
+  # GitHub
+  "github.com:tcp:443",
+  "github.com:tcp:22",
+  "api.github.com:tcp:443",
+  "*.githubusercontent.com:tcp:443",
+
+  # GitLab
+  "gitlab.com:tcp:443",
+  "gitlab.com:tcp:22",
+
+  # npm, PyPI
+  "registry.npmjs.org:tcp:443",
+  "pypi.org:tcp:443",
+  "files.pythonhosted.org:tcp:443",
+
+  # Go
+  "proxy.golang.org:tcp:443",
+  "sum.golang.org:tcp:443",
+  "storage.googleapis.com:tcp:443",
+
+  # Debian (git, curl and ssh are installed at every launch)
+  "deb.debian.org:tcp:80",
+
+  # mise: new tools or versions from a project's mise.toml
+  "mise-versions.jdx.dev:tcp:443",
+  "nodejs.org:tcp:443",
+  "dl.google.com:tcp:443",
+
+  # TimescaleDB
+  "packagecloud.io:tcp:443",
+  "d3fo0g5hm7lbuv.cloudfront.net:tcp:443",
+]

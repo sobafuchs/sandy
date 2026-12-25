@@ -52,6 +52,7 @@ type Engine interface {
 	EnsureRuntime(ctx context.Context) error
 	CreateSandbox(ctx context.Context, name string, spec SandboxSpec) (Sandbox, error)
 	SpawnSandbox(ctx context.Context, group, name string, spec RestoreSpec) (Sandbox, error)
+	LaunchSandbox(ctx context.Context, group, name string, spec RestoreSpec, networkYAML []byte, restrictedFile string) (Sandbox, error)
 	SnapshotExists(ctx context.Context, group string) (bool, error)
 	RemoveSnapshotGroup(ctx context.Context, group string) error
 }

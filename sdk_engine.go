@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"sort"
+	"strconv"
 	"time"
 
 	m "github.com/superradcompany/microsandbox/sdk/go"
@@ -11,11 +15,17 @@ import (
 	"sandy/internal/sandy"
 )
 
-type sdkEngine struct{}
+type sdkEngine struct {
+	msbPath string
+}
 
-func (sdkEngine) EnsureRuntime(ctx context.Context) error {
-	_, err := m.EnsureRuntime(ctx, m.RuntimeConfig{}, m.InstallOptions{})
-	return err
+func (e *sdkEngine) EnsureRuntime(ctx context.Context) error {
+	resolved, err := m.EnsureRuntime(ctx, m.RuntimeConfig{}, m.InstallOptions{})
+	if err != nil {
+		return err
+	}
+	e.msbPath = resolved.MSBPath
+	return nil
 }
 
 func (sdkEngine) CreateSandbox(ctx context.Context, name string, spec sandy.SandboxSpec) (sandy.Sandbox, error) {
@@ -115,6 +125,109 @@ func (sdkEngine) SpawnSandbox(ctx context.Context, groupName, name string, spec 
 		return nil, err
 	}
 	return &sdkSandbox{sb: sb}, nil
+}
+
+// LaunchSandbox creates the launch VM through `msb create --from-snapshot` so
+// the full network Sandboxfile (including strict = false) is applied. The Go
+// SDK restore path currently accepts only firewall rules/defaults and cannot
+// disable strict hostname enforcement.
+func (e *sdkEngine) LaunchSandbox(ctx context.Context, group, name string, spec sandy.RestoreSpec, networkYAML []byte, restrictedFile string) (sandy.Sandbox, error) {
+	if e.msbPath == "" {
+		resolved, err := m.ResolveRuntime(m.RuntimeConfig{})
+		if err != nil {
+			return nil, err
+		}
+		e.msbPath = resolved.MSBPath
+	}
+
+	networkFile, err := os.CreateTemp("", "sandy-network-*.yaml")
+	if err != nil {
+		return nil, err
+	}
+	networkPath := networkFile.Name()
+	defer os.Remove(networkPath)
+	if _, err := networkFile.Write(networkYAML); err != nil {
+		_ = networkFile.Close()
+		return nil, err
+	}
+	if err := networkFile.Close(); err != nil {
+		return nil, err
+	}
+
+	args := []string{
+		"create",
+		"--from-snapshot", group,
+		"--name", name,
+		"--replace",
+		"--runtime-conf", restrictedFile,
+	}
+	if spec.CPUs > 0 {
+		args = append(args, "--cpus", strconv.Itoa(spec.CPUs))
+	}
+	if spec.MemoryMiB > 0 {
+		args = append(args, "--memory", fmt.Sprintf("%dM", spec.MemoryMiB))
+	}
+	envKeys := make([]string, 0, len(spec.Env))
+	for key := range spec.Env {
+		envKeys = append(envKeys, key)
+	}
+	sort.Strings(envKeys)
+	for _, key := range envKeys {
+		args = append(args, "--env", key+"="+spec.Env[key])
+	}
+	destinations := make([]string, 0, len(spec.Mounts))
+	for dest := range spec.Mounts {
+		destinations = append(destinations, dest)
+	}
+	sort.Strings(destinations)
+	for _, dest := range destinations {
+		mount := spec.Mounts[dest]
+		suffix := ""
+		if mount.Readonly {
+			suffix = ":ro"
+		}
+		flag := "--mount-dir"
+		if mount.Kind == sandy.MountNamed {
+			flag = "--mount-named"
+		}
+		args = append(args, flag, mount.Source+":"+dest+suffix)
+	}
+	for _, port := range spec.Ports {
+		args = append(args, "--port", fmt.Sprintf("127.0.0.1:%d:%d", port.HostPort, port.GuestPort))
+	}
+	for _, route := range spec.Vsock {
+		args = append(args, "--vsock", fmt.Sprintf("%s:%d", route.HostSocket, route.Port))
+	}
+	if spec.Workdir != "" {
+		args = append(args, "--workdir", spec.Workdir)
+	}
+	args = append(args, "--file", networkPath)
+
+	cmd := exec.CommandContext(ctx, e.msbPath, args...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return nil, err
+	}
+
+	local, err := m.NewLocalContext(m.LocalOptions{})
+	if err != nil {
+		e.removeCLI(ctx, name)
+		return nil, err
+	}
+	sb, err := local.Sandboxes().GetRunning(ctx, name)
+	if err != nil {
+		e.removeCLI(context.Background(), name)
+		return nil, err
+	}
+	return &sdkSandbox{sb: sb}, nil
+}
+
+func (e *sdkEngine) removeCLI(ctx context.Context, name string) {
+	if e.msbPath != "" {
+		_ = exec.CommandContext(ctx, e.msbPath, "rm", "--force", name).Run()
+	}
 }
 
 func (sdkEngine) SnapshotExists(ctx context.Context, group string) (bool, error) {
