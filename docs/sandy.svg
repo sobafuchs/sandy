@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-labelledby="title desc">
+  <title id="title">Sandy mascot</title>
+  <desc id="desc">A cheerful squirrel in a white astronaut suit waving.</desc>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#fff8e7"/>
+      <stop offset="100%" stop-color="#f6e6bd"/>
+    </radialGradient>
+    <radialGradient id="glass" cx="38%" cy="32%" r="70%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.75"/>
+      <stop offset="45%" stop-color="#c9efff" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#7cc9ea" stop-opacity="0.42"/>
+    </radialGradient>
+    <linearGradient id="suit" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#dde7ee"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c17a42"/>
+      <stop offset="100%" stop-color="#96532a"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="200" cy="200" r="188" fill="url(#bg)"/>
+
+  <!-- bushy tail -->
+  <path d="M262 278c40 6 78-22 86-62 8-42-18-88-58-99-18-5-37 0-48 12 23 5 39 27 38 52-1 24-18 43-40 50z"
+        fill="url(#fur)" stroke="#713b1c" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M292 247c25-8 39-31 34-56-4-21-21-36-41-38 11 12 16 29 12 45-4 19-17 35-34 44z"
+        fill="#d99a62" opacity="0.85"/>
+
+  <!-- legs and boots -->
+  <rect x="135" y="322" width="48" height="42" rx="18" fill="url(#suit)" stroke="#8aa0ad" stroke-width="4"/>
+  <rect x="207" y="322" width="48" height="42" rx="18" fill="url(#suit)" stroke="#8aa0ad" stroke-width="4"/>
+  <path d="M135 352h52c0 12-8 20-24 20h-12c-10 0-16-8-16-20z" fill="#e9eef2" stroke="#8aa0ad" stroke-width="4"/>
+  <path d="M207 352h52c0 12-6 20-16 20h-12c-16 0-24-8-24-20z" fill="#e9eef2" stroke="#8aa0ad" stroke-width="4"/>
+
+  <!-- left arm (waving) -->
+  <path d="M132 240c-30-8-47-36-43-66 2-12 17-14 21-3 6 23 17 36 34 42z"
+        fill="url(#suit)" stroke="#8aa0ad" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="95" cy="165" r="15" fill="#ffffff" stroke="#8aa0ad" stroke-width="4"/>
+  <path d="M86 158c2-7 9-11 16-9" fill="none" stroke="#b9c9d4" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- right arm -->
+  <path d="M250 238c26 2 43 20 45 44 1 10-12 15-17 5-7-15-18-23-33-25z"
+        fill="url(#suit)" stroke="#8aa0ad" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="291" cy="289" r="14" fill="#ffffff" stroke="#8aa0ad" stroke-width="4"/>
+
+  <!-- body -->
+  <path d="M128 214c0-16 22-28 62-28s62 12 62 28v86c0 28-22 48-62 48s-62-20-62-48z"
+        fill="url(#suit)" stroke="#8aa0ad" stroke-width="4"/>
+
+  <!-- acorn badge -->
+  <g transform="translate(190 270)">
+    <path d="M-20-8c0-12 8-20 20-20s20 8 20 20z" fill="#8a4f24" stroke="#5e3416" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M-14-8c0 14-2 24-6 32 4 6 10 8 20 8s16-2 20-8c-4-8-6-18-6-32z"
+          fill="#c88545" stroke="#5e3416" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M0-28c2-5 6-8 11-8" fill="none" stroke="#5e3416" stroke-width="3" stroke-linecap="round"/>
+  </g>
+
+  <!-- helmet collar -->
+  <ellipse cx="190" cy="211" rx="68" ry="17" fill="#d7e2e9" stroke="#7f96a6" stroke-width="4"/>
+  <ellipse cx="190" cy="207" rx="61" ry="12" fill="#b7c8d3"/>
+
+  <!-- helmet -->
+  <circle cx="190" cy="128" r="80" fill="url(#glass)" stroke="#8fb3c4" stroke-width="5"/>
+
+  <!-- squirrel head -->
+  <circle cx="190" cy="136" r="54" fill="url(#fur)" stroke="#713b1c" stroke-width="3"/>
+  <!-- ears -->
+  <circle cx="145" cy="96" r="16" fill="url(#fur)" stroke="#713b1c" stroke-width="3"/>
+  <circle cx="145" cy="96" r="8" fill="#d89862"/>
+  <circle cx="235" cy="96" r="16" fill="url(#fur)" stroke="#713b1c" stroke-width="3"/>
+  <circle cx="235" cy="96" r="8" fill="#d89862"/>
+
+  <!-- muzzle -->
+  <ellipse cx="190" cy="158" rx="30" ry="23" fill="#e8b986"/>
+  <!-- eyes -->
+  <ellipse cx="169" cy="127" rx="15" ry="19" fill="#ffffff" stroke="#5b3015" stroke-width="2"/>
+  <ellipse cx="211" cy="127" rx="15" ry="19" fill="#ffffff" stroke="#5b3015" stroke-width="2"/>
+  <circle cx="172" cy="130" r="7" fill="#2b1a10"/>
+  <circle cx="214" cy="130" r="7" fill="#2b1a10"/>
+  <circle cx="175" cy="126" r="2.5" fill="#ffffff"/>
+  <circle cx="217" cy="126" r="2.5" fill="#ffffff"/>
+  <!-- eyebrows -->
+  <path d="M156 103c8-5 17-6 25-2" fill="none" stroke="#5b3015" stroke-width="3" stroke-linecap="round"/>
+  <path d="M224 103c-8-5-17-6-25-2" fill="none" stroke="#5b3015" stroke-width="3" stroke-linecap="round"/>
+  <!-- nose and smile -->
+  <ellipse cx="190" cy="146" rx="8" ry="5.5" fill="#7d3f31"/>
+  <path d="M174 158c4 9 12 13 16 13s12-4 16-13" fill="none" stroke="#5b3015" stroke-width="3" stroke-linecap="round"/>
+  <!-- buck teeth -->
+  <rect x="183" y="164" width="6.5" height="10" rx="2" fill="#ffffff" stroke="#5b3015" stroke-width="1.5"/>
+  <rect x="190.5" y="164" width="6.5" height="10" rx="2" fill="#ffffff" stroke="#5b3015" stroke-width="1.5"/>
+  <!-- freckles -->
+  <circle cx="166" cy="151" r="1.8" fill="#8a4f24"/>
+  <circle cx="172" cy="155" r="1.8" fill="#8a4f24"/>
+  <circle cx="214" cy="151" r="1.8" fill="#8a4f24"/>
+  <circle cx="208" cy="155" r="1.8" fill="#8a4f24"/>
+
+  <!-- glass highlights -->
+  <path d="M139 100c9-23 28-40 53-45" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" opacity="0.65"/>
+  <path d="M128 132c1-9 3-16 6-22" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.45"/>
+</svg>
