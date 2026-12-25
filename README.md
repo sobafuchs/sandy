@@ -1,4 +1,17 @@
-# sandy
+<p align="center">
+  <img src="docs/sandy.svg" width="160" alt="Sandy mascot">
+</p>
+
+<h1 align="center">sandy</h1>
+
+<p align="center">
+  A stupidly simple microsandbox environment for your AI agents.
+</p>
+
+<p align="center">
+  <a href="https://github.com/sobafuchs/sandy/actions/workflows/release.yaml"><img src="https://github.com/sobafuchs/sandy/actions/workflows/release.yaml/badge.svg" alt="Release workflow"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+</p>
 
 sandy is a works-out-of-the-box stupidly simple microsandbox environment designed for your AI agents. sandy prioritizes simplicity over
 configuration and may not be the right tool for you if you have special use cases. sandy may be the right tool for you if:
@@ -73,10 +86,6 @@ keys = ["~/.ssh/github", "~/.ssh/gitlab"]
 sandy builds one warm `agent-base` snapshot and restores a fresh sandbox from it for each launch, layering the project, mounts, auth, network rules and agent state on top. Secret-file blocking (`.env` / `app.env`) is currently macOS-only via `sandbox-exec`; Linux launches skip that host guard. Keeping a single shared `agent-base` snapshot (rather than one per agent/config) is an intentional shortcut to keep things simple for now; changing `[base]`, `[agents]`, or `[tools]` rebuilds it.
 
 See [docs/architecture.md](docs/architecture.md) for the [architecture diagram](docs/architecture.svg) and the snapshot/sandbox lifecycle.
-
-## Mascot
-
-![Sandy](docs/sandy.svg)
 
 ## License
 
