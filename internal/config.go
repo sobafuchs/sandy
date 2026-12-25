@@ -95,6 +95,7 @@ func addSandboxMounts(mounts map[string]MountSpec, agent Agent) {
 	mounts["/root/go"] = MountSpec{Kind: MountNamed, Source: "go-path"}
 	mounts["/root/.cache/go-build"] = MountSpec{Kind: MountNamed, Source: "go-cache"}
 	mounts["/root/.local/share/plannotator"] = MountSpec{Kind: MountNamed, Source: "plannotator-data"}
+	mounts["/root/.local/state/mise"] = MountSpec{Kind: MountNamed, Source: "mise-state"}
 	if agent == AgentClaude {
 		mounts["/root/.claude"] = MountSpec{Kind: MountNamed, Source: "claude-config"}
 		mounts["/root/.npm"] = MountSpec{Kind: MountNamed, Source: "claude-npm-cache"}
