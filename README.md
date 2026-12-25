@@ -1,6 +1,16 @@
-<img src="docs/sandy.svg" width="160" alt="Sandy mascot">
+<p align="center">
+  <img src="docs/sandy.svg" width="160" alt="Sandy mascot">
+</p>
 
-# sandy
+<h1 align="center">sandy</h1>
+
+<p align="center">
+  A stupidly simple microsandbox environment for your AI agents.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+</p>
 
 sandy is a works-out-of-the-box stupidly simple microsandbox environment designed for your AI agents. sandy prioritizes simplicity over
 configuration and may not be the right tool for you if you have special use cases. sandy may be the right tool for you if:
