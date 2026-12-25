@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="920" viewBox="0 0 1280 920" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#059669"/>
+    </marker>
+    <style>
+      .title { font-size: 24px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-size: 13px; fill: #475569; }
+      .boxTitle { font-size: 15px; font-weight: 700; fill: #0f172a; }
+      .boxSub { font-size: 12px; fill: #334155; }
+      .small { font-size: 11px; fill: #475569; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; fill: #1e293b; }
+      .label { font-size: 11px; font-weight: 600; fill: #334155; }
+    </style>
+  </defs>
+
+  <rect width="1280" height="920" fill="#f8fafc"/>
+  <text x="40" y="42" class="title">sandy architecture</text>
+  <text x="40" y="64" class="subtitle">One warm base snapshot per profile, a configurable sandbox restored on top, and shared named volumes for state.</text>
+
+  <!-- Host / CLI launcher -->
+  <rect x="40" y="92" width="1200" height="150" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="60" y="120" class="boxTitle">Host (macOS) — sandy CLI</text>
+
+  <rect x="60" y="138" width="350" height="86" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="76" y="160" class="boxTitle">1. Unprofiled launcher</text>
+  <text x="76" y="179" class="boxSub">Parse args · claim first free Plannotator port</text>
+  <text x="76" y="196" class="boxSub">Create bridge dir + read-blocking canaries</text>
+  <text x="76" y="213" class="mono">~/.cache/microsandbox/plannotator-browser/&lt;port&gt;/.env</text>
+
+  <rect x="450" y="138" width="350" height="86" rx="10" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="466" y="160" class="boxTitle">2. Child under sandbox-exec</text>
+  <text x="466" y="179" class="boxSub">deny-secrets.sb blocks .env / app.env reads</text>
+  <text x="466" y="196" class="boxSub">for all host helpers and runtime children</text>
+  <text x="466" y="213" class="boxSub">Go SDK: EnsureRuntime · Create · Spawn</text>
+
+  <rect x="840" y="138" width="380" height="86" rx="10" fill="#fff7ed" stroke="#fdba74"/>
+  <text x="856" y="160" class="boxTitle">3. Parent cleanup on exit</text>
+  <text x="856" y="179" class="boxSub">VM is destroyed by the child</text>
+  <text x="856" y="196" class="boxSub">Parent removes bridge dir, canaries and pid file</text>
+  <text x="856" y="213" class="boxSub">Named volumes + base snapshot persist</text>
+
+  <line x1="410" y1="181" x2="448" y2="181" stroke="#2563eb" stroke-width="2" marker-end="url(#arrowBlue)"/>
+  <line x1="800" y1="181" x2="838" y2="181" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Base snapshot and provisioning -->
+  <rect x="40" y="278" width="570" height="258" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="60" y="306" class="boxTitle">Base image + warm snapshot group</text>
+  <text x="60" y="326" class="boxSub">One disk snapshot per brew profile, keyed by a content fingerprint.</text>
+
+  <rect x="60" y="344" width="245" height="72" rx="10" fill="#f5f3ff" stroke="#c4b5fd"/>
+  <text x="74" y="365" class="boxTitle">jdxcode/mise image</text>
+  <text x="74" y="383" class="boxSub">Debian + mise</text>
+  <text x="74" y="400" class="boxSub">2 vCPU · 2 GiB · restricted</text>
+
+  <line x1="305" y1="380" x2="340" y2="380" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <rect x="342" y="344" width="248" height="72" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="356" y="365" class="boxTitle">agent-base-build VM</text>
+  <text x="356" y="383" class="boxSub">mise: node · python · go · psql</text>
+  <text x="356" y="400" class="boxSub">plannotator + agent CLI</text>
+
+  <path d="M 466 416 L 466 442 L 200 442 L 200 452" fill="none" stroke="#059669" stroke-width="2" marker-end="url(#arrowGreen)"/>
+  <rect x="60" y="454" width="530" height="64" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
+  <text x="76" y="475" class="boxTitle">Snapshot group: agent-base-&lt;profile&gt;</text>
+  <text x="76" y="493" class="boxSub">Disk state: toolchain, CLIs, plannotator-presenter, /etc/agent-base-version</text>
+  <text x="76" y="509" class="mono">stamp: ~/.cache/microsandbox/agent-base-&lt;profile&gt;.sha256</text>
+
+  <rect x="646" y="278" width="594" height="258" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="666" y="306" class="boxTitle">Provisioning VM (restored from the base snapshot)</text>
+  <text x="666" y="326" class="boxSub">Installs per-agent plugin/config into shared named volumes; no project or auth mounted.</text>
+
+  <rect x="666" y="346" width="270" height="80" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="680" y="367" class="boxTitle">Claude Code volumes</text>
+  <text x="680" y="385" class="mono">claude-config → /root/.claude</text>
+  <text x="680" y="401" class="mono">claude-npm-cache → /root/.npm</text>
+  <text x="680" y="416" class="boxSub">plugin install + work CLAUDE.md</text>
+
+  <rect x="956" y="346" width="264" height="80" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="970" y="367" class="boxTitle">OpenCode volumes</text>
+  <text x="970" y="385" class="mono">opencode-config → /root/.config/opencode</text>
+  <text x="970" y="401" class="mono">opencode-cache → /root/.cache/opencode</text>
+  <text x="970" y="416" class="boxSub">plugin add + service port 49375</text>
+
+  <rect x="666" y="444" width="554" height="74" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="680" y="465" class="boxTitle">Shared by both agents (named volumes)</text>
+  <text x="680" y="484" class="mono">go-path /root/go · go-cache /root/.cache/go-build · plannotator-data /root/.local/share/plannotator</text>
+  <text x="680" y="503" class="boxSub">All persistent state lives here; the snapshot itself stays free of credentials.</text>
+
+  <line x1="610" y1="423" x2="646" y2="400" stroke="#059669" stroke-width="2" marker-end="url(#arrowGreen)"/>
+
+  <!-- Launch sandbox on top -->
+  <rect x="40" y="574" width="1200" height="306" rx="14" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+  <text x="60" y="604" class="boxTitle">Per-launch sandbox — restored from agent-base-&lt;profile&gt; (snapshot head) with a new writable layer on top</text>
+  <text x="60" y="624" class="boxSub">Ephemeral VM, named folder-&lt;slot&gt;, 2 vCPU · 2 GiB · restricted security · new disk changes discarded on exit</text>
+
+  <rect x="60" y="644" width="340" height="106" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="76" y="666" class="boxTitle">Mounted into the VM</text>
+  <text x="76" y="686" class="mono">./ → /workspace : rw</text>
+  <text x="76" y="702" class="mono">-v SOURCE:DEST[:ro] (extra mounts)</text>
+  <text x="76" y="718" class="mono">bridge dir → /run/plannotator-browser</text>
+  <text x="76" y="734" class="mono">named volumes listed above</text>
+
+  <rect x="426" y="644" width="360" height="106" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="442" y="666" class="boxTitle">Files written into the fresh VM</text>
+  <text x="442" y="686" class="mono">gitconfig → /etc/gitconfig</text>
+  <text x="442" y="702" class="mono">CLAUDE.work.md → /etc/claude-work.md (work)</text>
+  <text x="442" y="718" class="mono">opencode-auth.json → /etc/opencode-auth.json</text>
+  <text x="442" y="734" class="boxSub">Then interactive /bin/sh -lc starts the agent</text>
+
+  <rect x="812" y="644" width="408" height="106" rx="10" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="828" y="666" class="boxTitle">Network, ports, SSH</text>
+  <text x="828" y="686" class="mono">127.0.0.1:&lt;p&gt; → &lt;p&gt; Plannotator</text>
+  <text x="828" y="702" class="mono">127.0.0.1:&lt;opencode&gt; → 49375</text>
+  <text x="828" y="718" class="mono">vsock host ssh-agent.sock → guest 3552</text>
+  <text x="828" y="734" class="boxSub">allowlist parsed from opencode-net.yaml / claude-net.yaml</text>
+
+  <rect x="60" y="772" width="1160" height="86" rx="10" fill="#ecfdf5" stroke="#6ee7b7"/>
+  <text x="76" y="794" class="boxTitle">Why this layering works</text>
+  <text x="76" y="814" class="boxSub">The snapshot supplies a ready toolchain and agent CLI once; every launch restores it read-only in effect and adds a fresh writable layer plus project mounts, ports, auth and network rules.</text>
+  <text x="76" y="832" class="boxSub">Secrets and the project never enter the snapshot. Per-VM OpenCode data/state volumes (opencode-data-&lt;vm&gt;, opencode-state-&lt;vm&gt;) isolate SQLite and runtime state across concurrent VMs.</text>
+  <text x="76" y="850" class="boxSub">On exit the VM and its canary/bridge folder are removed; the base snapshot and shared named volumes remain for the next launch.</text>
+
+  <line x1="300" y1="518" x2="300" y2="572" stroke="#059669" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+  <text x="312" y="552" class="label">restore snapshot head</text>
+
+  <line x1="900" y1="518" x2="900" y2="572" stroke="#475569" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+  <text x="912" y="552" class="label">named volumes attach</text>
+</svg>

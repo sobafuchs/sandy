@@ -1,0 +1,20 @@
+# Architecture
+
+![sandy architecture](architecture.svg)
+
+sandy uses the [microsandbox Go SDK](https://github.com/superradcompany/microsandbox/tree/main/sdk/go) directly. There is no shell wrapper around `msb`; the CLI manages snapshots, volumes, network policy, mounts, ports, vsock routes and lifecycle through the SDK.
+
+## Layers
+
+1. **Host launcher (unprofiled).** `sandy` claims the first free Plannotator port, creates the bridge folder with `.env` and `app.env` canaries, and re-executes itself under macOS `sandbox-exec` with `deny-secrets.sb`. Keeping this step outside the profile lets it clean up the canary folder after the VM exits.
+2. **Sandboxed CLI.** The child process runs all microsandbox SDK work under `deny-secrets.sb`, so neither the CLI nor the runtime helpers it spawns can read or replace `.env`/`app.env` files in mounted folders.
+3. **Base image build.** `agent-base-<profile>` is built once from `jdxcode/mise:2026.12.16-debian` in a temporary `agent-base-build` VM. It installs the shared toolchain (Node, Python, Go, mise, PostgreSQL tools, Plannotator) plus the profile’s agent CLI (`claude` for `work`, `opencode` for `personal`), then records a content fingerprint in `/etc/agent-base-version` and captures a disk snapshot. A host stamp at `~/.cache/microsandbox/agent-base-<profile>.sha256` avoids rebuilding while the fingerprint matches. The snapshot contains no project files, credentials or auth state.
+4. **Provisioning VM.** A VM restored from the base snapshot mounts only the shared named volumes. It installs the agent plugin/config into `claude-config`/`opencode-config` and prepares Plannotator config. OpenCode auth remains separate and is exported from the host at launch.
+5. **Per-launch sandbox.** Each `sandy opencode .` or `sandy claude .` restores the head of `agent-base-<profile>` into a fresh VM and layers the launch-specific state on top:
+   - the chosen project folder at `/workspace`, extra `-v` mounts, and the Plannotator browser bridge;
+   - shared named volumes (`go-path`, `go-cache`, `plannotator-data`, agent config/cache, plus per-VM `opencode-data-<vm>` and `opencode-state-<vm>` for OpenCode);
+   - host files copied into the guest (`/etc/gitconfig`, `/etc/claude-work.md` for work, `/etc/opencode-auth.json` for OpenCode);
+   - published loopback ports, the host SSH agent over vsock, and the `opencode-net.yaml`/`claude-net.yaml` allowlist;
+   - a `/bin/sh -lc` interactive attach that `exec`s the agent CLI.
+
+When the agent exits, the child destroys the VM and the parent removes the bridge folder and port claim. The base snapshot and shared named volumes stay for the next launch; each VM’s writes to the base disk are discarded.

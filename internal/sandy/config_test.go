@@ -1,71 +1,87 @@
 package sandy
 
 import (
-	"strings"
 	"testing"
 )
 
-func TestBuildClaudeArgs(t *testing.T) {
+func TestRestoreSpecClaude(t *testing.T) {
 	vm := VMConfig{
 		Profile:         ProfileWork,
 		Agent:           AgentClaude,
 		VMName:          "dotfiles-1",
-		AssetsDir:       "/home/u/.cache/microsandbox/sandy",
-		GitConfig:       "/home/u/.config/sandy/gitconfig-work",
-		WorkMd:          "/home/u/claude/CLAUDE.work.md",
+		ProjectDir:      "/host/dotfiles",
+		Mounts:          map[string]MountSpec{"/workspace/extra": {Kind: MountBind, Source: "/host/extra"}},
 		PlannotatorPort: 19432,
 		BridgeDir:       "/home/u/.cache/microsandbox/plannotator-browser/19432",
 		SSHAgentSocket:  "/home/u/.ssh/sandbox-agent.sock",
-		RunArgs:         []string{"--from-snapshot", "agent-base-work"},
+		Network:         &NetworkConfig{DefaultEgress: "deny", DefaultIngress: "allow", DisableStrict: true},
 	}
-	args := strings.Join(vm.BuildArgs(), " ")
-	checks := []string{
-		"run --name dotfiles-1 --replace",
-		"--port 127.0.0.1:19432:19432",
-		"--env PLANNOTATOR_PORT=19432",
-		"--mount-dir ./:/workspace:rw --workdir /workspace",
-		"--mount-file /home/u/claude/CLAUDE.work.md:/etc/claude-work.md:ro",
-		"--file /home/u/.cache/microsandbox/sandy/claude-net.yaml",
-		"--vsock /home/u/.ssh/sandbox-agent.sock:3552",
-		"claude --dangerously-skip-permissions",
+	spec := vm.RestoreSpec()
+
+	if spec.Workdir != "/workspace" {
+		t.Fatalf("workdir = %q", spec.Workdir)
 	}
-	for _, want := range checks {
-		if !strings.Contains(args, want) {
-			t.Fatalf("missing %q in %s", want, args)
-		}
+	if spec.CPUs != 2 || spec.MemoryMiB != 2048 || !spec.Restricted {
+		t.Fatalf("resources = %+v", spec)
 	}
-	if !strings.HasPrefix(args, "run --name dotfiles-1 --replace --vsock /home/u/.ssh/sandbox-agent.sock:3552 ") {
-		t.Fatalf("args = %s", args)
+	if len(spec.Ports) != 1 || spec.Ports[0] != (PortSpec{HostPort: 19432, GuestPort: 19432}) {
+		t.Fatalf("ports = %+v", spec.Ports)
 	}
-	if strings.Contains(args, "127.0.0.1:49375:49375") {
-		t.Fatal("claude should not publish the opencode port")
+	if len(spec.Vsock) != 1 || spec.Vsock[0] != (VsockSpec{HostSocket: "/home/u/.ssh/sandbox-agent.sock", Port: 3552}) {
+		t.Fatalf("vsock = %+v", spec.Vsock)
+	}
+	if spec.Env["PLANNOTATOR_PORT"] != "19432" || spec.Env["IS_SANDBOX"] != "1" || spec.Env["GOPRIVATE"] != "gitlab.com/organization/*" {
+		t.Fatalf("env = %+v", spec.Env)
+	}
+	if m := spec.Mounts["/workspace"]; m.Kind != MountBind || m.Source != "/host/dotfiles" {
+		t.Fatalf("workspace mount = %+v", m)
+	}
+	if m := spec.Mounts["/workspace/extra"]; m.Kind != MountBind || m.Source != "/host/extra" {
+		t.Fatalf("extra mount = %+v", m)
+	}
+	if m := spec.Mounts["/root/.claude"]; m.Kind != MountNamed || m.Source != "claude-config" {
+		t.Fatalf("claude volume = %+v", m)
+	}
+	if _, ok := spec.Mounts["/root/.config/opencode"]; ok {
+		t.Fatal("claude should not mount opencode config")
+	}
+	if _, ok := spec.Mounts["/root/.local/share/opencode"]; ok {
+		t.Fatal("claude should not mount opencode data")
 	}
 }
 
-func TestBuildOpencodeArgs(t *testing.T) {
+func TestRestoreSpecOpencode(t *testing.T) {
 	vm := VMConfig{
 		Profile:         ProfilePersonal,
 		Agent:           AgentOpencode,
 		VMName:          "foo-2",
-		AssetsDir:       "/home/u/.cache/microsandbox/sandy",
-		GitConfig:       "/home/u/.config/sandy/gitconfig",
+		ProjectDir:      "/host/foo",
 		PlannotatorPort: 19433,
 		OpencodePort:    49376,
 		BridgeDir:       "/home/u/.cache/microsandbox/plannotator-browser/19433",
 		SSHAgentSocket:  "/home/u/.ssh/opencode-agent.sock",
-		RunArgs:         []string{"--from-snapshot", "agent-base-personal"},
 	}
-	args := strings.Join(vm.BuildArgs(), " ")
-	for _, want := range []string{
-		"--port 127.0.0.1:49376:49376",
-		"--port 127.0.0.1:19433:19433",
-		"--mount-named opencode-data-foo-2:/root/.local/share/opencode",
-		"--mount-file /home/u/.cache/microsandbox/opencode-auth.json:/etc/opencode-auth.json:ro",
-		"--file /home/u/.cache/microsandbox/sandy/opencode-net.yaml",
-		"exec opencode",
-	} {
-		if !strings.Contains(args, want) {
-			t.Fatalf("missing %q in %s", want, args)
-		}
+	spec := vm.RestoreSpec()
+
+	if len(spec.Ports) != 2 {
+		t.Fatalf("ports = %+v", spec.Ports)
+	}
+	if spec.Ports[0] != (PortSpec{HostPort: 19433, GuestPort: 19433}) {
+		t.Fatalf("plannotator port = %+v", spec.Ports[0])
+	}
+	if spec.Ports[1] != (PortSpec{HostPort: 49376, GuestPort: 49375}) {
+		t.Fatalf("opencode port = %+v", spec.Ports[1])
+	}
+	if m := spec.Mounts["/root/.local/share/opencode"]; m.Kind != MountNamed || m.Source != "opencode-data-foo-2" {
+		t.Fatalf("opencode data mount = %+v", m)
+	}
+	if m := spec.Mounts["/root/.local/state/opencode"]; m.Kind != MountNamed || m.Source != "opencode-state-foo-2" {
+		t.Fatalf("opencode state mount = %+v", m)
+	}
+	if _, ok := spec.Mounts["/root/.claude"]; ok {
+		t.Fatal("opencode should not mount claude config")
+	}
+	if spec.Env["CLAUDE_CONFIG_DIR"] != "" {
+		t.Fatal("opencode should not set claude config env")
 	}
 }

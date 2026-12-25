@@ -5,18 +5,19 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
 // Execute runs the full sandbox lifecycle for the parsed command.
-func Execute(ctx context.Context, cfg Config, host Host) error {
+func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 	profile, err := ResolveProfile(host.Getenv)
 	if err != nil {
 		return err
 	}
 
-	if _, err := host.LookPath("sandbox-exec"); err != nil {
-		return errors.New("sandbox-exec not found, can't keep .env files out of the VM")
+	if err := engine.EnsureRuntime(ctx); err != nil {
+		return err
 	}
 
 	assetsDir, err := AssetsDir(host)
@@ -24,11 +25,19 @@ func Execute(ctx context.Context, cfg Config, host Host) error {
 		return err
 	}
 
-	runArgs := BaseRunArgs(ctx, host, baseName(profile))
-	if err := EnsureAgentBase(ctx, host, profile, assetsDir, runArgs); err != nil {
+	if err := EnsureAgentBase(ctx, host, engine, profile, assetsDir); err != nil {
 		return err
 	}
-	if err := ProvisionAgent(ctx, host, profile, cfg.Agent, assetsDir, runArgs); err != nil {
+	if err := ProvisionAgent(ctx, host, engine, profile, cfg.Agent, assetsDir); err != nil {
+		return err
+	}
+
+	networkData, err := host.ReadFile(networkFile(assetsDir, cfg.Agent))
+	if err != nil {
+		return err
+	}
+	network, err := ParseNetworkYAML(networkData)
+	if err != nil {
 		return err
 	}
 
@@ -37,24 +46,17 @@ func Execute(ctx context.Context, cfg Config, host Host) error {
 		return err
 	}
 
-	var mounts []Mount
+	extraMounts := map[string]MountSpec{}
 	for _, spec := range cfg.Mounts {
 		m, err := ParseMount(spec)
 		if err != nil {
 			return err
 		}
-		source, err := ResolveMountSource(host, m.Source)
+		dest, mountSpec, err := resolveMount(host, m)
 		if err != nil {
 			return err
 		}
-		if source != cfg.Dir {
-			absSource, absErr := filepath.Abs(source)
-			if absErr == nil {
-				source = absSource
-			}
-		}
-		m.Source = source
-		mounts = append(mounts, m)
+		extraMounts[dest] = mountSpec
 	}
 
 	sshSocket, err := setupSSHAgent(host, cfg.Agent)
@@ -66,18 +68,26 @@ func Execute(ctx context.Context, cfg Config, host Host) error {
 	if err != nil {
 		return err
 	}
-	bridgeRoot := filepath.Join(home, ".cache", "microsandbox", "plannotator-browser")
-	opencodeGuestPort := 0
 	if cfg.Agent == AgentOpencode {
-		opencodeGuestPort = 49375
 		prepareOpencodeAuth(ctx, host, home)
 	}
 
-	claim, err := ClaimPort(host, bridgeRoot, opencodeGuestPort)
+	claim, inherited, err := claimFromEnv(host)
 	if err != nil {
 		return err
 	}
-	defer claim.Cleanup(host)
+	if !inherited {
+		opencodePortCheck := 0
+		if cfg.Agent == AgentOpencode {
+			opencodePortCheck = OpencodeGuestPort
+		}
+		bridgeRoot := filepath.Join(home, ".cache", "microsandbox", "plannotator-browser")
+		claim, err = ClaimPort(host, bridgeRoot, opencodePortCheck)
+		if err != nil {
+			return err
+		}
+		defer claim.Cleanup(host)
+	}
 
 	WatchBridge(ctx, host, claim.BridgeDir)
 	if cfg.Agent == AgentOpencode {
@@ -90,53 +100,86 @@ func Execute(ctx context.Context, cfg Config, host Host) error {
 		Agent:           cfg.Agent,
 		VMName:          vmName,
 		AssetsDir:       assetsDir,
-		Mounts:          mounts,
+		ProjectDir:      projectDir,
+		Mounts:          extraMounts,
 		PlannotatorPort: claim.Port,
 		OpencodePort:    claim.OpencodePort,
 		BridgeDir:       claim.BridgeDir,
 		SSHAgentSocket:  sshSocket,
-		RunArgs:         runArgs,
+		Network:         network,
 	}
-	if info, err := host.Stat(gitConfigPath(home, profile)); err == nil && !info.IsDir() {
-		vm.GitConfig = gitConfigPath(home, profile)
+
+	sb, err := engine.SpawnSandbox(ctx, baseName(profile), vmName, vm.RestoreSpec())
+	if err != nil {
+		return err
 	}
-	if profile == ProfileWork {
-		if workMd, err := workMdPath(host); err == nil {
-			if info, statErr := host.Stat(workMd); statErr == nil && !info.IsDir() {
-				vm.WorkMd = workMd
-			}
+	defer func() {
+		_ = sb.Destroy(context.Background())
+		_ = sb.Close()
+	}()
+
+	if err := copyGuestFiles(ctx, host, sb, profile, cfg.Agent, assetsDir, true); err != nil {
+		return err
+	}
+
+	code, err := sb.AttachShell(ctx, guestCommand(cfg.Agent), "/workspace")
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return &ExitError{Code: code}
+	}
+	return nil
+}
+
+func claimFromEnv(host Host) (*Claim, bool, error) {
+	portText := host.Getenv("_SANDY_CLAIM_PORT")
+	if portText == "" {
+		return nil, false, nil
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		return nil, false, fmt.Errorf("invalid inherited claim port: %w", err)
+	}
+	opencodePortText := host.Getenv("_SANDY_CLAIM_OPENCODE_PORT")
+	opencodePort, err := strconv.Atoi(opencodePortText)
+	if err != nil {
+		return nil, false, fmt.Errorf("invalid inherited opencode port: %w", err)
+	}
+	return &Claim{
+		Port:         port,
+		OpencodePort: opencodePort,
+		BridgeRoot:   host.Getenv("_SANDY_BRIDGE_ROOT"),
+		BridgeDir:    host.Getenv("_SANDY_BRIDGE_DIR"),
+		PIDFile:      host.Getenv("_SANDY_PID_FILE"),
+	}, true, nil
+}
+
+func resolveMount(host Host, m Mount) (string, MountSpec, error) {
+	source := m.Source
+	if strings.HasPrefix(source, "~/") {
+		home, err := host.HomeDir()
+		if err != nil {
+			return "", MountSpec{}, err
 		}
+		source = filepath.Join(home, strings.TrimPrefix(source, "~/"))
 	}
-
-	denySecrets := filepath.Join(assetsDir, "deny-secrets.sb")
-	msbArgs := []string{"-f", denySecrets, "msb"}
-	msbArgs = append(msbArgs, vm.BuildArgs()...)
-
-	var env []string
-	if opencodeGuestPort != 0 {
-		env = []string{"OPENCODE_GUEST_PORT=" + itoaOrEmpty(opencodeGuestPort)}
+	if isPathMount(source) {
+		abs, err := filepath.Abs(source)
+		if err != nil {
+			return "", MountSpec{}, err
+		}
+		return m.Dest, MountSpec{Kind: MountBind, Source: abs, Readonly: m.ReadOnly}, nil
 	}
-	err = host.Run(ctx, Cmd{
-		Path: "sandbox-exec",
-		Args: msbArgs,
-		Env:  env,
-	})
-	cleanupVM(host, vmName)
-	return err
+	return m.Dest, MountSpec{Kind: MountNamed, Source: source, Readonly: m.ReadOnly}, nil
 }
 
-func itoaOrEmpty(n int) string {
-	if n == 0 {
-		return ""
-	}
-	return fmt.Sprintf("%d", n)
+func isPathMount(source string) bool {
+	return source == "." || source == ".." || source == "~" ||
+		strings.HasPrefix(source, "./") || strings.HasPrefix(source, "../") ||
+		strings.HasPrefix(source, "/") || strings.HasPrefix(source, "~/")
 }
 
-func cleanupVM(host Host, name string) {
-	_, _ = host.Output(context.Background(), Cmd{Path: "msb", Args: []string{"rm", "--force", name}})
-}
-
-// setupSSHAgent starts a dedicated agent holding only the profile's keys.
 func setupSSHAgent(host Host, agent Agent) (string, error) {
 	home, err := host.HomeDir()
 	if err != nil {

@@ -13,6 +13,11 @@ const (
 	AgentClaude   Agent = "claude"
 )
 
+const Usage = `usage: sandy {opencode|claude} [-v SOURCE:DEST[:OPTIONS]]... DIR
+       sandy help`
+
+var ErrHelp = errors.New("help requested")
+
 type Config struct {
 	Agent  Agent
 	Dir    string
@@ -24,9 +29,15 @@ func ParseArgs(args []string) (Config, error) {
 	var cfg Config
 	var positional []string
 
+	if len(args) == 1 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help") {
+		return cfg, ErrHelp
+	}
+
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
+		case arg == "help" || arg == "-h" || arg == "--help":
+			return cfg, ErrHelp
 		case arg == "-v" || arg == "--volume":
 			i++
 			if i >= len(args) {
@@ -43,7 +54,7 @@ func ParseArgs(args []string) (Config, error) {
 	}
 
 	if len(positional) != 2 {
-		return cfg, errors.New("usage: sandy {opencode|claude} [-v SOURCE:DEST[:OPTIONS]]... DIR")
+		return cfg, errors.New("expected an agent and a directory")
 	}
 
 	switch positional[0] {

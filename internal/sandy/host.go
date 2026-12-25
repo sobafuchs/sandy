@@ -6,14 +6,14 @@ import (
 	"time"
 )
 
-// Cmd describes an external command. Env is appended to the inherited environment.
+// Cmd describes a host command. Env is appended to the inherited environment.
 type Cmd struct {
 	Path string
 	Args []string
 	Env  []string
 }
 
-// Host is the I/O surface sandy needs. main implements it with the operating system.
+// Host is the host I/O surface not provided by the microsandbox SDK.
 type Host interface {
 	Getenv(key string) string
 	HomeDir() (string, error)
@@ -37,6 +37,7 @@ type Host interface {
 	CombinedOutput(ctx context.Context, cmd Cmd) (string, error)
 
 	Printf(format string, args ...any)
+	PrintfErr(format string, args ...any)
 
 	PortInUse(port int) bool
 	ProcessAlive(pid int) bool

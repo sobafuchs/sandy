@@ -1,0 +1,238 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	m "github.com/superradcompany/microsandbox/sdk/go"
+
+	"sandy/internal/sandy"
+)
+
+type sdkEngine struct{}
+
+func (sdkEngine) EnsureRuntime(ctx context.Context) error {
+	_, err := m.EnsureRuntime(ctx, m.RuntimeConfig{}, m.InstallOptions{})
+	return err
+}
+
+func (sdkEngine) CreateSandbox(ctx context.Context, name string, spec sandy.SandboxSpec) (sandy.Sandbox, error) {
+	opts := []m.SandboxOption{m.WithImage(spec.Image)}
+	if spec.CPUs > 0 {
+		opts = append(opts, m.WithCPUs(uint8(spec.CPUs)))
+	}
+	if spec.MemoryMiB > 0 {
+		opts = append(opts, m.WithMemory(uint32(spec.MemoryMiB)))
+	}
+	if spec.Restricted {
+		opts = append(opts, m.WithSecurityProfile(m.SecurityProfileRestricted))
+	}
+	if len(spec.Env) > 0 {
+		opts = append(opts, m.WithEnv(spec.Env))
+	}
+	if spec.Network != nil {
+		opts = append(opts, m.WithNetwork(toSDKNetwork(*spec.Network, true)))
+	}
+	if spec.Replace {
+		opts = append(opts, m.WithReplace())
+	}
+	sb, err := m.CreateSandbox(ctx, name, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &sdkSandbox{sb: sb}, nil
+}
+
+func (sdkEngine) SpawnSandbox(ctx context.Context, groupName, name string, spec sandy.RestoreSpec) (sandy.Sandbox, error) {
+	local, err := m.NewLocalContext(m.LocalOptions{})
+	if err != nil {
+		return nil, err
+	}
+	group, err := local.Snapshots().Get(ctx, groupName)
+	if err != nil {
+		return nil, err
+	}
+
+	// Restore has no replace flag, so emulate `--replace` before spawning.
+	if existing, getErr := local.Sandboxes().Get(ctx, name); getErr == nil {
+		destroyCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		_ = existing.Destroy(destroyCtx, m.WithDestroyForce())
+		cancel()
+		_ = existing.Close()
+	}
+
+	config := m.RestoreConfig{Env: spec.Env}
+	if spec.CPUs > 0 {
+		cpus := uint8(spec.CPUs)
+		config.CPUs = &cpus
+	}
+	if spec.MemoryMiB > 0 {
+		memory := uint32(spec.MemoryMiB)
+		config.MemoryMiB = &memory
+	}
+	if spec.Restricted {
+		config.SecurityProfile = m.SecurityProfileRestricted
+	}
+	if spec.Workdir != "" {
+		workdir := spec.Workdir
+		config.Workdir = &workdir
+	}
+	if spec.Network != nil {
+		config.NetworkPolicy = toSDKNetwork(*spec.Network, false)
+	}
+	if len(spec.Mounts) > 0 {
+		config.Volumes = make(map[string]m.MountConfig, len(spec.Mounts))
+		for guestPath, mount := range spec.Mounts {
+			options := m.MountOptions{Readonly: mount.Readonly}
+			switch mount.Kind {
+			case sandy.MountNamed:
+				config.Volumes[guestPath] = m.Mount.NamedWith(mount.Source, options, m.NamedVolumeOptions{Mode: m.NamedVolumeEnsureExists})
+			default:
+				config.Volumes[guestPath] = m.Mount.Bind(mount.Source, options)
+			}
+		}
+	}
+	for _, port := range spec.Ports {
+		config.Ports = append(config.Ports, m.PortBinding{
+			Bind:      "127.0.0.1",
+			HostPort:  uint16(port.HostPort),
+			GuestPort: uint16(port.GuestPort),
+			Protocol:  m.PortProtocolTCP,
+		})
+	}
+	for _, route := range spec.Vsock {
+		config.Vsock = append(config.Vsock, m.VsockRoute{
+			HostSocket: route.HostSocket,
+			Port:       uint32(route.Port),
+			SocketType: m.VsockSocketTypeStream,
+		})
+	}
+
+	sb, err := group.SpawnSandbox(ctx, name, m.WithRestoreConfig(config))
+	if err != nil {
+		return nil, err
+	}
+	return &sdkSandbox{sb: sb}, nil
+}
+
+func (sdkEngine) SnapshotExists(ctx context.Context, group string) (bool, error) {
+	local, err := m.NewLocalContext(m.LocalOptions{})
+	if err != nil {
+		return false, err
+	}
+	_, err = local.Snapshots().Get(ctx, group)
+	if err != nil {
+		if m.IsKind(err, m.ErrSnapshotNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+func (sdkEngine) RemoveSnapshotGroup(ctx context.Context, group string) error {
+	local, err := m.NewLocalContext(m.LocalOptions{})
+	if err != nil {
+		return err
+	}
+	history, err := local.Snapshots().Get(ctx, group)
+	if err != nil {
+		if m.IsKind(err, m.ErrSnapshotNotFound) {
+			return nil
+		}
+		return err
+	}
+	_, err = history.Remove(ctx)
+	return err
+}
+
+func toSDKNetwork(network sandy.NetworkConfig, includeStrict bool) *m.NetworkConfig {
+	config := &m.NetworkConfig{
+		DefaultEgress:  m.PolicyAction(network.DefaultEgress),
+		DefaultIngress: m.PolicyAction(network.DefaultIngress),
+	}
+	if includeStrict && network.DisableStrict {
+		config.DisableStrict = true
+	}
+	for _, rule := range network.Rules {
+		converted := m.PolicyRule{
+			Action:      m.PolicyAction(rule.Action),
+			Direction:   m.PolicyDirection(rule.Direction),
+			Destination: rule.Destination,
+			Port:        rule.Port,
+		}
+		if len(rule.Protocols) > 0 {
+			for _, protocol := range rule.Protocols {
+				converted.Protocols = append(converted.Protocols, m.PolicyProtocol(protocol))
+			}
+		} else if rule.Protocol != "" {
+			converted.Protocol = m.PolicyProtocol(rule.Protocol)
+		}
+		config.Rules = append(config.Rules, converted)
+	}
+	return config
+}
+
+type sdkSandbox struct {
+	sb *m.Sandbox
+}
+
+func (s *sdkSandbox) WriteFile(ctx context.Context, guestPath string, data []byte) error {
+	return s.sb.FS().Write(ctx, guestPath, data)
+}
+
+func (s *sdkSandbox) RunScript(ctx context.Context, script string, out, errOut func(string)) (int, error) {
+	handle, err := s.sb.ExecStream(ctx, "/bin/sh", []string{"-lc", script})
+	if err != nil {
+		return -1, err
+	}
+	defer handle.Close()
+
+	code := 0
+	for {
+		event, err := handle.Recv(ctx)
+		if err != nil {
+			return code, err
+		}
+		switch event.Kind {
+		case m.ExecEventStdout:
+			if out != nil {
+				out(string(event.Data))
+			}
+		case m.ExecEventStderr:
+			if errOut != nil {
+				errOut(string(event.Data))
+			}
+		case m.ExecEventExited:
+			code = event.ExitCode
+		case m.ExecEventFailed:
+			if event.Failure != nil {
+				return -1, fmt.Errorf("command failed to start: %s", event.Failure.Message)
+			}
+			return -1, errors.New("command failed to start")
+		case m.ExecEventDone:
+			return code, nil
+		}
+	}
+}
+
+func (s *sdkSandbox) AttachShell(ctx context.Context, script, workdir string) (int, error) {
+	return s.sb.AttachWith(ctx, "/bin/sh", []string{"-lc", script}, m.WithAttachCwd(workdir))
+}
+
+func (s *sdkSandbox) Snapshot(ctx context.Context, group string) error {
+	_, err := s.sb.Snapshot(ctx, group, m.WithSnapshotCaptureConfig(m.SnapshotCaptureConfig{Name: "base"}))
+	return err
+}
+
+func (s *sdkSandbox) Destroy(ctx context.Context) error {
+	destroyCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return s.sb.Destroy(destroyCtx, m.WithDestroyForce())
+}
+
+func (s *sdkSandbox) Close() error {
+	return s.sb.Close()
+}

@@ -1,6 +1,7 @@
 package sandy
 
 import (
+	"errors"
 	"testing"
 )
 
@@ -27,6 +28,9 @@ func TestParseArgs(t *testing.T) {
 	}
 	if _, err := ParseArgs([]string{"claude", "--scratch", "."}); err == nil {
 		t.Fatal("expected unknown option error")
+	}
+	if _, err := ParseArgs([]string{"help"}); !errors.Is(err, ErrHelp) {
+		t.Fatalf("help err = %v", err)
 	}
 }
 
@@ -63,5 +67,39 @@ func TestParseMount(t *testing.T) {
 	}
 	if !m.ReadOnly || m.Source != "~/x" || m.Dest != "/workspace/x" {
 		t.Fatalf("mount = %+v", m)
+	}
+	bare, err := ParseMount("/workspace/x")
+	if err != nil || bare.Source != "/workspace/x" || bare.Dest != "/workspace/x" {
+		t.Fatalf("bare mount = %+v, %v", bare, err)
+	}
+}
+
+func TestParseNetworkYAML(t *testing.T) {
+	data := []byte(`network:
+  policy: public
+  strict: false
+  allow:
+    - "*.opencode.ai:tcp:443"
+    - "*.opentunnel.xyz"
+    - "deb.debian.org:tcp:80"
+`)
+	net, err := ParseNetworkYAML(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !net.DisableStrict {
+		t.Fatal("expected strict false")
+	}
+	if net.DefaultEgress != "deny" || net.DefaultIngress != "allow" {
+		t.Fatalf("defaults = %+v", net)
+	}
+	if len(net.Rules) != 3 {
+		t.Fatalf("rules = %+v", net.Rules)
+	}
+	if r := net.Rules[0]; r.Destination != "*.opencode.ai" || r.Port != "443" || len(r.Protocols) != 1 || r.Protocols[0] != "tcp" {
+		t.Fatalf("rule = %+v", r)
+	}
+	if r := net.Rules[1]; r.Destination != "*.opentunnel.xyz" || r.Port != "" || len(r.Protocols) != 0 {
+		t.Fatalf("rule = %+v", r)
 	}
 }

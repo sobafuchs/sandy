@@ -3,27 +3,16 @@ package sandy
 import (
 	"fmt"
 	"path/filepath"
-	"sort"
 	"strings"
 )
 
-// Mount is an extra host folder mounted into the VM.
+const OpencodeGuestPort = 49375
+
+// Mount is an extra host folder or named volume mounted into the VM.
 type Mount struct {
 	Source   string
 	Dest     string
 	ReadOnly bool
-}
-
-// NamedMount is a microsandbox named volume mounted at Dest.
-type NamedMount struct {
-	Name string
-	Dest string
-}
-
-// FileMount is a host file mounted at Dest.
-type FileMount struct {
-	Source string
-	Dest   string
 }
 
 // VMConfig is the input for a sandbox launch.
@@ -32,148 +21,90 @@ type VMConfig struct {
 	Agent   Agent
 	VMName  string
 
-	AssetsDir string
-	GitConfig string
-	WorkMd    string
+	AssetsDir  string
+	ProjectDir string
 
-	Mounts []Mount
+	Mounts map[string]MountSpec
 
 	PlannotatorPort int
 	OpencodePort    int
 	BridgeDir       string
 	SSHAgentSocket  string
-
-	RunArgs []string
+	Network         *NetworkConfig
 }
 
-func (v VMConfig) NetworkFile() string {
-	if v.Agent == AgentClaude {
-		return filepath.Join(v.AssetsDir, "claude-net.yaml")
+// RestoreSpec builds the SDK restore request for this VM.
+func (v VMConfig) RestoreSpec() RestoreSpec {
+	env := sandboxEnv(v.Profile, v.Agent)
+	env["PLANNOTATOR_PORT"] = fmt.Sprintf("%d", v.PlannotatorPort)
+
+	mounts := map[string]MountSpec{}
+	addSandboxMounts(mounts, v.Profile, v.Agent)
+	if v.Agent == AgentOpencode {
+		mounts["/root/.local/share/opencode"] = MountSpec{Kind: MountNamed, Source: "opencode-data-" + v.VMName}
+		mounts["/root/.local/state/opencode"] = MountSpec{Kind: MountNamed, Source: "opencode-state-" + v.VMName}
 	}
-	return filepath.Join(v.AssetsDir, "opencode-net.yaml")
-}
+	mounts["/workspace"] = MountSpec{Kind: MountBind, Source: v.ProjectDir}
+	mounts["/run/plannotator-browser"] = MountSpec{Kind: MountBind, Source: v.BridgeDir}
+	for dest, spec := range v.Mounts {
+		mounts[dest] = spec
+	}
 
-// BuildArgs produces the full `msb run` argument list, matching the bash port.
-func (v VMConfig) BuildArgs() []string {
-	args := []string{"run", "--name", v.VMName, "--replace"}
+	ports := []PortSpec{{HostPort: v.PlannotatorPort, GuestPort: v.PlannotatorPort}}
+	if v.Agent == AgentOpencode {
+		ports = append(ports, PortSpec{HostPort: v.OpencodePort, GuestPort: OpencodeGuestPort})
+	}
+	var vsock []VsockSpec
 	if v.SSHAgentSocket != "" {
-		args = append(args, "--vsock", v.SSHAgentSocket+":3552")
-	}
-	if v.Agent == AgentOpencode {
-		args = append(args, "--port", fmt.Sprintf("127.0.0.1:%d:%d", v.OpencodePort, v.OpencodePort))
-	}
-	args = append(args,
-		"--port", fmt.Sprintf("127.0.0.1:%d:%d", v.PlannotatorPort, v.PlannotatorPort),
-		"--env", fmt.Sprintf("PLANNOTATOR_PORT=%d", v.PlannotatorPort),
-		"--mount-dir", v.BridgeDir+":/run/plannotator-browser:rw",
-	)
-
-	args = append(args, v.sandboxArgs()...)
-
-	if v.Agent == AgentOpencode {
-		args = append(args,
-			"--mount-named", "opencode-data-"+v.VMName+":/root/.local/share/opencode",
-			"--mount-named", "opencode-state-"+v.VMName+":/root/.local/state/opencode",
-		)
-		authFile := filepath.Join(filepath.Dir(v.AssetsDir), "opencode-auth.json")
-		args = append(args, "--mount-file", authFile+":/etc/opencode-auth.json:ro")
+		vsock = append(vsock, VsockSpec{HostSocket: v.SSHAgentSocket, Port: 3552})
 	}
 
-	args = append(args, "--file", v.NetworkFile())
-	args = append(args, "--mount-dir", "./:/workspace:rw", "--workdir", "/workspace")
-	args = append(args, v.RunArgs...)
-
-	for _, m := range v.Mounts {
-		spec := m.Source + ":" + m.Dest
-		if m.ReadOnly {
-			spec += ":ro"
-		}
-		args = append(args, "-v", spec)
+	return RestoreSpec{
+		CPUs:       2,
+		MemoryMiB:  2048,
+		Restricted: true,
+		Env:        env,
+		Workdir:    "/workspace",
+		Network:    v.Network,
+		Mounts:     mounts,
+		Ports:      ports,
+		Vsock:      vsock,
 	}
-
-	args = append(args, "--", "sh", "-lc", guestCommand(v.Agent))
-	return args
 }
 
-func (v VMConfig) sandboxArgs() []string {
-	args := []string{
-		"--cpus", "2", "--memory", "2G",
-		"--runtime-conf", filepath.Join(v.AssetsDir, "restricted.yaml"),
-		"--mount-named", "go-path:/root/go",
-		"--mount-named", "go-cache:/root/.cache/go-build",
+func sandboxEnv(profile string, agent Agent) map[string]string {
+	env := map[string]string{
+		"GOPATH":               "/root/go",
+		"NPM_CONFIG_PREFIX":    "/root/.npm-global",
+		"PLANNOTATOR_DATA_DIR": "/root/.local/share/plannotator",
+		"PLANNOTATOR_REMOTE":   "1",
+		"PLANNOTATOR_URL_HOST": "localhost",
 	}
-
-	if v.Agent == AgentClaude {
-		args = append(args,
-			"--mount-named", "claude-config:/root/.claude",
-			"--mount-named", "claude-npm-cache:/root/.npm",
-			"--mount-named", "plannotator-data:/root/.local/share/plannotator",
-			"--mount-file", filepath.Join(v.AssetsDir, "plannotator-presenter.sh")+":/etc/plannotator-presenter.sh:ro",
-			"--env", "CLAUDE_CONFIG_DIR=/root/.claude",
-			"--env", "IS_SANDBOX=1",
-			"--env", "GOPATH=/root/go",
-			"--env", "NPM_CONFIG_PREFIX=/root/.npm-global",
-			"--env", "PLANNOTATOR_DATA_DIR=/root/.local/share/plannotator",
-			"--env", "PLANNOTATOR_REMOTE=1",
-			"--env", "PLANNOTATOR_URL_HOST=localhost",
-		)
-		if v.Profile == ProfileWork && v.WorkMd != "" {
-			args = append(args, "--mount-file", v.WorkMd+":/etc/claude-work.md:ro")
+	if agent == AgentClaude {
+		env["CLAUDE_CONFIG_DIR"] = "/root/.claude"
+		env["IS_SANDBOX"] = "1"
+		if profile == ProfileWork {
+			env["GOPRIVATE"] = "gitlab.com/organization/*"
+			env["GIT_CONFIG_COUNT"] = "1"
+			env["GIT_CONFIG_KEY_0"] = "url.git@gitlab.com:organization/.insteadOf"
+			env["GIT_CONFIG_VALUE_0"] = "https://gitlab.com/organization/"
 		}
-		if v.Profile == ProfileWork {
-			args = append(args,
-				"--env", "GOPRIVATE=gitlab.com/organization/*",
-				"--env", "GIT_CONFIG_COUNT=1",
-				"--env", "GIT_CONFIG_KEY_0=url.git@gitlab.com:organization/.insteadOf",
-				"--env", "GIT_CONFIG_VALUE_0=https://gitlab.com/organization/",
-			)
-		}
-		if v.GitConfig != "" {
-			args = append(args, "--mount-file", v.GitConfig+":/etc/gitconfig:ro")
-		}
-		return args
 	}
-
-	args = append(args,
-		"--mount-named", "opencode-config:/root/.config/opencode",
-		"--mount-named", "opencode-cache:/root/.cache/opencode",
-		"--mount-named", "opencode-npm-cache:/root/.npm",
-		"--mount-named", "plannotator-data:/root/.local/share/plannotator",
-		"--mount-file", filepath.Join(v.AssetsDir, "plannotator-presenter.sh")+":/etc/plannotator-presenter.sh:ro",
-		"--env", "GOPATH=/root/go",
-		"--env", "NPM_CONFIG_PREFIX=/root/.npm-global",
-		"--env", "PLANNOTATOR_DATA_DIR=/root/.local/share/plannotator",
-		"--env", "PLANNOTATOR_REMOTE=1",
-		"--env", "PLANNOTATOR_URL_HOST=localhost",
-	)
-	if v.GitConfig != "" {
-		args = append(args, "--mount-file", v.GitConfig+":/etc/gitconfig:ro")
-	}
-	return args
+	return env
 }
 
-// sandboxArgs is the provision-only subset shared by both agents.
-func sandboxArgs(host Host, profile string, agent Agent, assetsDir string) ([]string, error) {
-	home, err := host.HomeDir()
-	if err != nil {
-		return nil, err
+func addSandboxMounts(mounts map[string]MountSpec, profile string, agent Agent) {
+	mounts["/root/go"] = MountSpec{Kind: MountNamed, Source: "go-path"}
+	mounts["/root/.cache/go-build"] = MountSpec{Kind: MountNamed, Source: "go-cache"}
+	mounts["/root/.local/share/plannotator"] = MountSpec{Kind: MountNamed, Source: "plannotator-data"}
+	if agent == AgentClaude {
+		mounts["/root/.claude"] = MountSpec{Kind: MountNamed, Source: "claude-config"}
+		mounts["/root/.npm"] = MountSpec{Kind: MountNamed, Source: "claude-npm-cache"}
+		return
 	}
-	v := VMConfig{
-		Profile:   profile,
-		Agent:     agent,
-		AssetsDir: assetsDir,
-	}
-	if info, err := host.Stat(gitConfigPath(home, profile)); err == nil && !info.IsDir() {
-		v.GitConfig = gitConfigPath(home, profile)
-	}
-	if profile == ProfileWork {
-		if workMd, err := workMdPath(host); err == nil {
-			if info, statErr := host.Stat(workMd); statErr == nil && !info.IsDir() {
-				v.WorkMd = workMd
-			}
-		}
-	}
-	return v.sandboxArgs(), nil
+	mounts["/root/.config/opencode"] = MountSpec{Kind: MountNamed, Source: "opencode-config"}
+	mounts["/root/.cache/opencode"] = MountSpec{Kind: MountNamed, Source: "opencode-cache"}
+	mounts["/root/.npm"] = MountSpec{Kind: MountNamed, Source: "opencode-npm-cache"}
 }
 
 func gitConfigPath(home, profile string) string {
@@ -204,17 +135,6 @@ func workMdPath(host Host) (string, error) {
 	return filepath.Join(dir, "CLAUDE.work.md"), nil
 }
 
-// MountUnderWorkspace returns mounts whose destination sits inside /workspace.
-func MountUnderWorkspace(mounts []Mount) []Mount {
-	var out []Mount
-	for _, m := range mounts {
-		if m.Dest == "/workspace" || strings.HasPrefix(m.Dest, "/workspace/") {
-			out = append(out, m)
-		}
-	}
-	return out
-}
-
 // NameVM builds the sandbox name: folder basename plus a slot number.
 func NameVM(dir string, slot int) string {
 	base := filepath.Base(dir)
@@ -233,12 +153,9 @@ func NameVM(dir string, slot int) string {
 	return fmt.Sprintf("%s-%d", name, slot)
 }
 
-// SortedKeys is a small helper for deterministic map iteration in tests.
-func SortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
+func networkFile(assetsDir string, agent Agent) string {
+	if agent == AgentClaude {
+		return filepath.Join(assetsDir, "claude-net.yaml")
 	}
-	sort.Strings(keys)
-	return keys
+	return filepath.Join(assetsDir, "opencode-net.yaml")
 }

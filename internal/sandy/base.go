@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 const agentBaseImage = "jdxcode/mise:2026.12.16-debian"
@@ -21,15 +22,6 @@ func agentCLI(profile string) string {
 	return "opencode"
 }
 
-// BaseRunArgs picks the snapshot flag supported by the installed msb.
-func BaseRunArgs(ctx context.Context, host Host, name string) []string {
-	out, err := host.CombinedOutput(ctx, Cmd{Path: "msb", Args: []string{"run", "--help"}})
-	if err == nil && strings.Contains(out, "--from-snapshot") {
-		return []string{"--from-snapshot", name}
-	}
-	return []string{"--snapshot", name}
-}
-
 func agentBaseFingerprint(profile, presenter string) string {
 	content := profile + "\n" + agentBaseImage + "\n" + agentBaseBootstrap + "\n" + strings.TrimRight(presenter, "\n")
 	sum := sha256.Sum256([]byte(content))
@@ -37,13 +29,9 @@ func agentBaseFingerprint(profile, presenter string) string {
 }
 
 // EnsureAgentBase builds the warm snapshot shared by every VM, or reuses it when
-// the fingerprint still matches.
-func EnsureAgentBase(ctx context.Context, host Host, profile, assetsDir string, runArgs []string) error {
-	presenter := filepath.Join(assetsDir, "plannotator-presenter.sh")
-	restricted := filepath.Join(assetsDir, "restricted.yaml")
-	name := baseName(profile)
-
-	presenterData, err := host.ReadFile(presenter)
+// the fingerprint matches the version recorded in the guest.
+func EnsureAgentBase(ctx context.Context, host Host, engine Engine, profile, assetsDir string) error {
+	presenterData, err := host.ReadFile(filepath.Join(assetsDir, "plannotator-presenter.sh"))
 	if err != nil {
 		return err
 	}
@@ -53,23 +41,14 @@ func EnsureAgentBase(ctx context.Context, host Host, profile, assetsDir string, 
 	if err != nil {
 		return err
 	}
-	stamp := filepath.Join(home, ".cache", "microsandbox", name+".sha256")
+	stamp := filepath.Join(home, ".cache", "microsandbox", baseName(profile)+".sha256")
 
 	if data, err := host.ReadFile(stamp); err == nil && strings.TrimSpace(string(data)) == fingerprint {
-		checkArgs := []string{"run"}
-		checkArgs = append(checkArgs, runArgs...)
-		checkArgs = append(checkArgs,
-			"--runtime-conf", restricted,
-			"--cpus", "2", "--memory", "2G",
-			"--mount-file", presenter+":/etc/plannotator-presenter.sh:ro",
-			"--", "sh", "-lc", "grep -qx '"+fingerprint+"' /etc/agent-base-version")
-		if _, err := host.Output(ctx, Cmd{Path: "msb", Args: checkArgs}); err == nil {
-			return nil
+		if exists, existsErr := engine.SnapshotExists(ctx, baseName(profile)); existsErr == nil && exists {
+			if verifyErr := verifyAgentBase(ctx, engine, profile, fingerprint); verifyErr == nil {
+				return nil
+			}
 		}
-	}
-
-	if _, err := host.LookPath("msb"); err != nil {
-		return errors.New("msb is not installed")
 	}
 
 	host.Printf("Building shared agent-base snapshot...\n")
@@ -77,33 +56,68 @@ func EnsureAgentBase(ctx context.Context, host Host, profile, assetsDir string, 
 		return err
 	}
 
+	_ = engine.RemoveSnapshotGroup(ctx, baseName(profile))
+
+	buildName := "agent-base-build"
+	build, err := engine.CreateSandbox(ctx, buildName, SandboxSpec{
+		Image:      agentBaseImage,
+		CPUs:       2,
+		MemoryMiB:  2048,
+		Restricted: true,
+		Env:        map[string]string{"SANDBOX_PROFILE": profile},
+		Network: &NetworkConfig{
+			DefaultEgress:  "allow",
+			DefaultIngress: "allow",
+			DisableStrict:  true,
+		},
+		Replace: true,
+	})
+	if err != nil {
+		return fmt.Errorf("agent-base setup failed: %w", err)
+	}
+	defer func() {
+		_ = build.Destroy(context.Background())
+		_ = build.Close()
+	}()
+
+	if err := build.WriteFile(ctx, "/etc/plannotator-presenter.sh", presenterData); err != nil {
+		return fmt.Errorf("agent-base setup failed: %w", err)
+	}
+
 	verify := fmt.Sprintf("\nprintf '%%s\\n' '%s' > /etc/agent-base-version\nfor tool in node go python3 psql plannotator %s; do\n  command -v $tool >/dev/null || { echo \"error: $tool is missing after agent-base setup\" >&2; exit 1; }\ndone", fingerprint, agentCLI(profile))
 
-	buildVM := "agent-base-build"
-	buildArgs := []string{
-		"run", "--name", buildVM, "--replace",
-		"--cpus", "2", "--memory", "2G",
-		"--runtime-conf", restricted,
-		"--env", "SANDBOX_PROFILE=" + profile,
-		"--mount-file", presenter + ":/etc/plannotator-presenter.sh:ro",
-		agentBaseImage,
-		"--", "sh", "-lc", agentBaseBootstrap + verify,
-	}
-	if err := host.RunNoInput(ctx, Cmd{Path: "msb", Args: buildArgs}); err != nil {
-		removeVM(host, buildVM)
+	code, err := build.RunScript(ctx, agentBaseBootstrap+verify, func(s string) { host.Printf("%s", s) }, func(s string) { host.PrintfErr("%s", s) })
+	if err != nil || code != 0 {
 		return errors.New("agent-base setup failed")
 	}
 
-	_, _ = host.Output(context.Background(), Cmd{Path: "msb", Args: []string{"snap", "rm", name, "--all"}})
-	if _, err := host.Output(context.Background(), Cmd{Path: "msb", Args: []string{"snap", "create", name, "--sandbox", buildVM}}); err != nil {
-		removeVM(host, buildVM)
+	if err := build.Snapshot(ctx, baseName(profile)); err != nil {
 		return errors.New("failed to create agent-base snapshot")
 	}
 
-	removeVM(host, buildVM)
 	return host.WriteFile(stamp, []byte(fingerprint+"\n"), 0o644)
 }
 
-func removeVM(host Host, name string) {
-	_, _ = host.Output(context.Background(), Cmd{Path: "msb", Args: []string{"rm", "--force", name}})
+func verifyAgentBase(ctx context.Context, engine Engine, profile, fingerprint string) error {
+	name := fmt.Sprintf("agent-base-verify-%d", time.Now().UnixNano())
+	sb, err := engine.SpawnSandbox(ctx, baseName(profile), name, RestoreSpec{
+		CPUs:       2,
+		MemoryMiB:  2048,
+		Restricted: true,
+	})
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = sb.Destroy(context.Background())
+		_ = sb.Close()
+	}()
+	code, err := sb.RunScript(ctx, "grep -qx '"+fingerprint+"' /etc/agent-base-version", func(string) {}, func(string) {})
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return errors.New("agent-base version mismatch")
+	}
+	return nil
 }
