@@ -213,13 +213,13 @@ func (r *doctorReport) checkSettings(host Host, settings Settings, configPath st
 	for _, key := range settings.SSH.Keys {
 		home, err := loadHome()
 		if err != nil {
-			r.fix("ssh key: cannot expand path "+key, "fix HOME or the ssh.keys path in "+configPath)
+			r.warn("ssh key: cannot expand path "+key, "fix HOME or the ssh.keys path in "+configPath)
 			continue
 		}
 		path := expandHome(home, key)
 		info, err := host.Stat(path)
 		if err != nil || info.IsDir() {
-			r.fix("ssh key: "+path+" not found", "restore "+path+" or remove it from ssh.keys in "+configPath)
+			r.warn("ssh key: "+path+" not found", "restore "+path+" or remove it from ssh.keys in "+configPath)
 			continue
 		}
 		r.ok("ssh key: " + path)

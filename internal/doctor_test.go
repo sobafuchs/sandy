@@ -286,11 +286,36 @@ keys = ["~/.ssh/missing-key"]
 		"ok config file: " + config,
 		"ok agents: claude",
 		"fail: plugin missing: /home/u/bin/missing-plugin not found or not accessible; fix: restore /home/u/bin/missing-plugin or disable plugin missing in " + config,
-		"fail: ssh key: /home/u/.ssh/missing-key not found; fix: restore /home/u/.ssh/missing-key or remove it from ssh.keys in " + config,
+		"warn ssh key: /home/u/.ssh/missing-key not found; fix: restore /home/u/.ssh/missing-key or remove it from ssh.keys in " + config,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestRunDoctorMissingSSHKeysAreWarnings(t *testing.T) {
+	host := newDoctorTestHost()
+	config := "/home/u/.config/sandy/config.toml"
+	host.files[config] = []byte(`
+[ssh]
+keys = ["~/.ssh/github", "~/.ssh/gitlab"]
+`)
+	if err := RunDoctor(context.Background(), host, &doctorTestEngine{}); err != nil {
+		t.Fatalf("RunDoctor err = %v, want nil for missing ssh keys", err)
+	}
+	out := host.out.String()
+	for _, want := range []string{
+		"warn ssh key: /home/u/.ssh/github not found",
+		"warn ssh key: /home/u/.ssh/gitlab not found",
+		"warn doctor completed with warnings",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "fail:") {
+		t.Errorf("unexpected hard failure:\n%s", out)
 	}
 }
 
