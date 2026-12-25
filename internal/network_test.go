@@ -428,6 +428,109 @@ exclude = ["../outside"]
 	}
 }
 
+func TestParseSettingsRejectsUnknownKeys(t *testing.T) {
+	defaults, err := DefaultSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		toml string
+		want string
+	}{
+		{
+			name: "typo top-level section",
+			toml: "[netwrok]\nallow = [\"example.com:tcp:443\"]\n",
+			want: "netwrok.allow",
+		},
+		{
+			name: "typo nested key",
+			toml: "[network]\nalow = [\"example.com:tcp:443\"]\n",
+			want: "network.alow",
+		},
+		{
+			name: "unknown top-level key",
+			toml: "bogus = true\n",
+			want: "bogus",
+		},
+		{
+			name: "unknown external plugin key",
+			toml: "[plugins.ext]\nenabled = true\npath = \"~/bin/ext\"\npaths = \"~/bin/ext\"\n",
+			want: "plugins.ext.paths",
+		},
+		{
+			name: "unknown built-in plugin key",
+			toml: "[plugins.plannotator]\nenabeld = true\n",
+			want: "plugins.plannotator.enabeld",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := parseSettings([]byte(test.toml), &defaults); err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("error = %v, want contains %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestParseSettingsAcceptsFullValidConfig(t *testing.T) {
+	defaults, err := DefaultSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings, err := parseSettings([]byte(`
+[agents]
+enabled = ["claude", "opencode"]
+
+[resources]
+cpus = 4
+memory = "8G"
+
+[base]
+image = "debian:bookworm"
+
+[tools]
+node = "22"
+python = "3.12"
+go = "1.25"
+claude = "2.1.357"
+opencode = "2.6.7"
+
+[plugins.plannotator]
+enabled = true
+
+[plugins.ext]
+enabled = true
+path = "~/bin/ext"
+
+[git]
+config = "~/.gitconfig"
+
+[ssh]
+keys = ["~/.ssh/github"]
+
+[mounts]
+exclude = [".env"]
+
+[network]
+policy = "public"
+strict = true
+allow = ["example.com:tcp:443"]
+`), &defaults)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !settings.PluginEnabled("plannotator") || !settings.PluginEnabled("ext") {
+		t.Fatalf("plugins = %+v, want plannotator and ext enabled", settings.Plugins)
+	}
+	if ext := settings.Plugins["ext"]; ext.Path != "~/bin/ext" {
+		t.Fatalf("ext plugin = %+v", ext)
+	}
+	if settings.Base.Image != "debian:bookworm" || settings.Resources.CPUs != 4 || settings.Tools.Node != "22" {
+		t.Fatalf("settings = %+v", settings)
+	}
+}
+
 func TestLoadProjectSettingsIgnoresProjectMountExcludes(t *testing.T) {
 	host := pathHost{
 		env:  map[string]string{"XDG_CONFIG_HOME": "/xdg/config"},
