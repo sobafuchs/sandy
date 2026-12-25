@@ -35,6 +35,8 @@ type Host interface {
 	Output(ctx context.Context, cmd Cmd) (string, error)
 	// CombinedOutput captures stdout and stderr together.
 	CombinedOutput(ctx context.Context, cmd Cmd) (string, error)
+	// OutputWithInput attaches stdin and returns stdout and stderr separately.
+	OutputWithInput(ctx context.Context, cmd Cmd, stdin []byte) (stdout, stderr []byte, err error)
 
 	Printf(format string, args ...any)
 	PrintfErr(format string, args ...any)

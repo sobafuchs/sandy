@@ -17,7 +17,7 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 	if err != nil {
 		return err
 	}
-	plugins, err := BuiltinPlugins().Enabled(settings.Plugins)
+	plugins, err := BuiltinPlugins().Resolve(host, settings.Plugins)
 	if err != nil {
 		return err
 	}

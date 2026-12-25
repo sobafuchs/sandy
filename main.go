@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -116,6 +117,16 @@ func (osHost) Output(ctx context.Context, c sandy.Cmd) (string, error) {
 func (osHost) CombinedOutput(ctx context.Context, c sandy.Cmd) (string, error) {
 	out, err := command(ctx, c).CombinedOutput()
 	return string(out), err
+}
+
+func (osHost) OutputWithInput(ctx context.Context, c sandy.Cmd, stdin []byte) ([]byte, []byte, error) {
+	cmd := command(ctx, c)
+	cmd.Stdin = bytes.NewReader(stdin)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	return stdout.Bytes(), stderr.Bytes(), err
 }
 
 func command(ctx context.Context, c sandy.Cmd) *exec.Cmd {

@@ -56,6 +56,7 @@ type MountsSettings struct {
 
 type PluginSettings struct {
 	Enabled bool
+	Path    string
 }
 
 type Settings struct {
@@ -109,7 +110,8 @@ type tomlTools struct {
 }
 
 type tomlPluginConfig struct {
-	Enabled *bool `toml:"enabled"`
+	Enabled *bool   `toml:"enabled"`
+	Path    *string `toml:"path"`
 }
 
 type tomlConfig struct {
@@ -417,11 +419,23 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 		sort.Strings(names)
 		registry := BuiltinPlugins()
 		for _, name := range names {
-			if _, ok := registry.Lookup(name); !ok {
-				return Settings{}, fmt.Errorf("unknown plugin %q in plugins configuration", name)
-			}
+			rawPlugin := raw.Plugins[name]
 			plugin := settings.Plugins[name]
-			if rawPlugin := raw.Plugins[name]; rawPlugin.Enabled != nil {
+			if _, ok := registry.Lookup(name); ok {
+				if rawPlugin.Path != nil {
+					return Settings{}, fmt.Errorf("plugin %q is built in and cannot set path", name)
+				}
+			} else {
+				if rawPlugin.Path == nil {
+					return Settings{}, fmt.Errorf("unknown plugin %q in plugins configuration (external plugins require a path)", name)
+				}
+				path := strings.TrimSpace(*rawPlugin.Path)
+				if path == "" {
+					return Settings{}, fmt.Errorf("plugin %q path must not be empty", name)
+				}
+				plugin.Path = path
+			}
+			if rawPlugin.Enabled != nil {
 				plugin.Enabled = *rawPlugin.Enabled
 			}
 			settings.Plugins[name] = plugin
