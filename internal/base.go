@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 const defaultAgentBaseImage = "jdxcode/mise:2026.12.16-debian"
@@ -100,17 +99,20 @@ func agentBaseFingerprint(image string, agents []Agent, tools ToolsSettings, con
 }
 
 // EnsureAgentBase builds the warm snapshot shared by every VM, or reuses it when
-// the fingerprint matches the version recorded in the guest.
-func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string, agents []Agent, tools ToolsSettings, resources ResourcesSettings, assetsDir string, plugins []Plugin) error {
+// the host stamp matches the current fingerprint and the snapshot exists. It
+// returns the fingerprint of the resulting base. The build path verifies the
+// tools and writes the fingerprint inside the guest; a warm reuse trusts the
+// host stamp plus snapshot existence instead of booting a verify VM.
+func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string, agents []Agent, tools ToolsSettings, resources ResourcesSettings, assetsDir string, plugins []Plugin) (string, error) {
 	if image == "" {
 		image = defaultAgentBaseImage
 	}
 	if len(agents) == 0 {
-		return errors.New("no agents enabled in config.toml")
+		return "", errors.New("no agents enabled in config.toml")
 	}
 	contributions, err := collectBaseContributions(plugins, assetsDir)
 	if err != nil {
-		return err
+		return "", err
 	}
 	bootstrap := agentBaseBootstrap
 	var files []GuestFile
@@ -124,21 +126,19 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 
 	cacheDir, err := CacheDir(host)
 	if err != nil {
-		return err
+		return "", err
 	}
 	stamp := filepath.Join(cacheDir, baseName()+".sha256")
 
 	if data, err := host.ReadFile(stamp); err == nil && strings.TrimSpace(string(data)) == fingerprint {
 		if exists, existsErr := engine.SnapshotExists(ctx, baseName()); existsErr == nil && exists {
-			if verifyErr := verifyAgentBase(ctx, engine, fingerprint, resources); verifyErr == nil {
-				return nil
-			}
+			return fingerprint, nil
 		}
 	}
 
 	host.Printf("Building shared agent-base snapshot...\n")
 	if err := host.MkdirAll(filepath.Dir(stamp), 0o755); err != nil {
-		return err
+		return "", err
 	}
 
 	_ = engine.RemoveSnapshotGroup(ctx, baseName())
@@ -171,7 +171,7 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 		Replace: true,
 	})
 	if err != nil {
-		return fmt.Errorf("agent-base setup failed: %w", err)
+		return "", fmt.Errorf("agent-base setup failed: %w", err)
 	}
 	defer func() {
 		_ = build.Destroy(context.Background())
@@ -180,7 +180,7 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 
 	for _, file := range files {
 		if err := build.WriteFile(ctx, file.Path, file.Data); err != nil {
-			return fmt.Errorf("agent-base setup failed: %w", err)
+			return "", fmt.Errorf("agent-base setup failed: %w", err)
 		}
 	}
 
@@ -190,36 +190,15 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 
 	code, err := build.RunScript(ctx, bootstrap+verify, func(s string) { host.Printf("%s", s) }, func(s string) { host.PrintfErr("%s", s) })
 	if err != nil || code != 0 {
-		return errors.New("agent-base setup failed")
+		return "", errors.New("agent-base setup failed")
 	}
 
 	if err := build.Snapshot(ctx, baseName()); err != nil {
-		return errors.New("failed to create agent-base snapshot")
+		return "", errors.New("failed to create agent-base snapshot")
 	}
 
-	return host.WriteFile(stamp, []byte(fingerprint+"\n"), 0o644)
-}
-
-func verifyAgentBase(ctx context.Context, engine Engine, fingerprint string, resources ResourcesSettings) error {
-	name := fmt.Sprintf("agent-base-verify-%d", time.Now().UnixNano())
-	sb, err := engine.SpawnSandbox(ctx, baseName(), name, RestoreSpec{
-		CPUs:       resources.CPUs,
-		MemoryMiB:  resources.MemoryMiB,
-		Restricted: true,
-	})
-	if err != nil {
-		return err
+	if err := host.WriteFile(stamp, []byte(fingerprint+"\n"), 0o644); err != nil {
+		return "", err
 	}
-	defer func() {
-		_ = sb.Destroy(context.Background())
-		_ = sb.Close()
-	}()
-	code, err := sb.RunScript(ctx, "grep -qx '"+fingerprint+"' /etc/agent-base-version", func(string) {}, func(string) {})
-	if err != nil {
-		return err
-	}
-	if code != 0 {
-		return errors.New("agent-base version mismatch")
-	}
-	return nil
+	return fingerprint, nil
 }

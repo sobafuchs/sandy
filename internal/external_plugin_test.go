@@ -534,7 +534,7 @@ path = "~/bin/ext"
 
 	engine := &contributionTestEngine{}
 	buildHost := newContributionTestHost()
-	if err := EnsureAgentBase(
+	if _, err := EnsureAgentBase(
 		context.Background(),
 		buildHost,
 		engine,

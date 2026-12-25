@@ -2,8 +2,13 @@ package sandy
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -45,11 +50,73 @@ func buildProvisionPlan(agent Agent, resources ResourcesSettings, plugins []Plug
 	}, nil
 }
 
+// provisionFingerprint hashes everything that determines what provisioning
+// writes into the agent's persistent volumes: the agent, the agent-base
+// fingerprint (so a base rebuild re-provisions), the full provision script
+// (built-in plus each plugin's, in order), the guest files including their
+// contents, the git config copied into the guest, and the merged env and
+// mounts. Resources (CPUs/memory) do not affect the outcome and are excluded.
+func provisionFingerprint(agent Agent, baseFingerprint, gitConfig string, plan provisionPlan) string {
+	var content strings.Builder
+	writeFingerprintField(&content, "agent", string(agent))
+	writeFingerprintField(&content, "base", baseFingerprint)
+	writeFingerprintField(&content, "gitconfig", gitConfig)
+	writeFingerprintField(&content, "script", plan.script)
+
+	writeFingerprintField(&content, "files-count", strconv.Itoa(len(plan.files)))
+	for _, file := range plan.files {
+		writeFingerprintField(&content, "file-path", file.Path)
+		writeFingerprintField(&content, "file-data", string(file.Data))
+	}
+
+	envKeys := make([]string, 0, len(plan.restoreSpec.Env))
+	for key := range plan.restoreSpec.Env {
+		envKeys = append(envKeys, key)
+	}
+	sort.Strings(envKeys)
+	writeFingerprintField(&content, "env-count", strconv.Itoa(len(envKeys)))
+	for _, key := range envKeys {
+		writeFingerprintField(&content, "env-key", key)
+		writeFingerprintField(&content, "env-value", plan.restoreSpec.Env[key])
+	}
+
+	dests := make([]string, 0, len(plan.restoreSpec.Mounts))
+	for dest := range plan.restoreSpec.Mounts {
+		dests = append(dests, dest)
+	}
+	sort.Strings(dests)
+	writeFingerprintField(&content, "mounts-count", strconv.Itoa(len(dests)))
+	for _, dest := range dests {
+		mount := plan.restoreSpec.Mounts[dest]
+		writeFingerprintField(&content, "mount-dest", dest)
+		writeFingerprintField(&content, "mount-kind", string(mount.Kind))
+		writeFingerprintField(&content, "mount-source", mount.Source)
+		writeFingerprintField(&content, "mount-readonly", strconv.FormatBool(mount.Readonly))
+	}
+
+	sum := sha256.Sum256([]byte(content.String()))
+	return hex.EncodeToString(sum[:])
+}
+
 // ProvisionAgent installs the agent's plugins and config into its named volumes.
-func ProvisionAgent(ctx context.Context, host Host, engine Engine, agent Agent, assetsDir, gitConfig string, resources ResourcesSettings, plugins []Plugin) error {
+// When the host stamp in the cache dir matches the current provision
+// fingerprint, provisioning is skipped entirely: provision contributions are
+// idempotent setup, so re-running them with unchanged inputs is a no-op. The
+// stamp is written only after a successful provision.
+func ProvisionAgent(ctx context.Context, host Host, engine Engine, agent Agent, assetsDir, gitConfig string, resources ResourcesSettings, plugins []Plugin, baseFingerprint string) error {
 	plan, err := buildProvisionPlan(agent, resources, plugins, assetsDir)
 	if err != nil {
 		return err
+	}
+	fingerprint := provisionFingerprint(agent, baseFingerprint, gitConfig, plan)
+
+	cacheDir, err := CacheDir(host)
+	if err != nil {
+		return err
+	}
+	stamp := filepath.Join(cacheDir, "provision-"+string(agent)+".sha256")
+	if data, err := host.ReadFile(stamp); err == nil && strings.TrimSpace(string(data)) == fingerprint {
+		return nil
 	}
 
 	name := fmt.Sprintf("sandy-provision-%d", time.Now().UnixNano())
@@ -70,6 +137,13 @@ func ProvisionAgent(ctx context.Context, host Host, engine Engine, agent Agent, 
 	code, err := sb.RunScript(ctx, plan.script, func(s string) { host.Printf("%s", s) }, func(s string) { host.PrintfErr("%s", s) })
 	if err != nil || code != 0 {
 		return fmt.Errorf("%s setup failed, rerun this command", agentTitle(agent))
+	}
+
+	if err := host.MkdirAll(filepath.Dir(stamp), 0o755); err != nil {
+		return err
+	}
+	if err := host.WriteFile(stamp, []byte(fingerprint+"\n"), 0o644); err != nil {
+		return err
 	}
 	return nil
 }
