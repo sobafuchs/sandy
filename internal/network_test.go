@@ -309,6 +309,89 @@ allow = ["top-level.example:tcp:443"]
 	}
 }
 
+func TestNormalizeAllowEntries(t *testing.T) {
+	got, err := normalizeAllowEntries([]string{
+		"https://golangci-lint.run/install.sh",
+		"http://example.internal:8080/path",
+		"https://[2001:db8::1]:8443/",
+		"https://localhost/",
+		"example.com:tcp:443",
+		"*.example.com",
+		"https://api.github.com",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"golangci-lint.run:tcp:443",
+		"example.internal:tcp:8080",
+		"[2001:db8::1]:tcp:8443",
+		"domain=localhost:tcp:443",
+		"example.com:tcp:443",
+		"*.example.com",
+		"api.github.com:tcp:443",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("entry %d = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestProjectNetworkAllowNormalizesURLs(t *testing.T) {
+	host := pathHost{
+		env:  map[string]string{"XDG_CONFIG_HOME": "/xdg/config"},
+		home: "/home/u",
+		files: map[string][]byte{
+			"/project/.sandy/config.toml": []byte(`
+[network]
+allow = ["https://golangci-lint.run/install.sh"]
+`),
+		},
+	}
+	settings, err := LoadProjectSettings(host, "/project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(settings.Network.Allow, "\n")
+	if !strings.Contains(joined, "golangci-lint.run:tcp:443") {
+		t.Fatalf("normalized project allow missing: %v", settings.Network.Allow)
+	}
+	if strings.Contains(joined, "https://") {
+		t.Fatalf("URL leaked into allowlist: %v", settings.Network.Allow)
+	}
+}
+
+func TestUserNetworkAllowNormalizesURLs(t *testing.T) {
+	defaults, err := DefaultSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings, err := parseSettings([]byte(`
+[network]
+allow = ["https://golangci-lint.run/install.sh", "https://github.com/"]
+`), &defaults)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(settings.Network.Allow, "\n")
+	if !strings.Contains(joined, "golangci-lint.run:tcp:443") {
+		t.Fatalf("normalized user allow missing: %v", settings.Network.Allow)
+	}
+	count := 0
+	for _, entry := range settings.Network.Allow {
+		if entry == "github.com:tcp:443" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("github.com appears %d times in allowlist: %v", count, settings.Network.Allow)
+	}
+}
+
 func TestLoadProjectSettingsRejectsInvalidProjectConfig(t *testing.T) {
 	host := pathHost{
 		env:  map[string]string{"XDG_CONFIG_HOME": "/xdg/config"},

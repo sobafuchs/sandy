@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -201,7 +203,59 @@ func loadProjectNetworkAllow(host Host, projectDir string) ([]string, error) {
 	if raw.Network.Allow != nil {
 		allow = append(allow, *raw.Network.Allow...)
 	}
+	allow, err = normalizeAllowEntries(allow)
+	if err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", path, err)
+	}
 	return allow, nil
+}
+
+// normalizeAllowEntries converts URL allow entries such as
+// "https://example.com/install.sh" into the "host:tcp:port" form understood
+// by microsandbox. Non-URL entries are left unchanged.
+func normalizeAllowEntries(entries []string) ([]string, error) {
+	normalized := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		value, err := normalizeAllowEntry(entry)
+		if err != nil {
+			return nil, err
+		}
+		normalized = append(normalized, value)
+	}
+	return normalized, nil
+}
+
+func normalizeAllowEntry(entry string) (string, error) {
+	if !strings.Contains(entry, "://") {
+		return entry, nil
+	}
+	parsed, err := url.Parse(entry)
+	if err != nil {
+		return "", fmt.Errorf("invalid network allow entry %q: %w", entry, err)
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return entry, nil
+	}
+	host := parsed.Hostname()
+	if host == "" {
+		return "", fmt.Errorf("invalid network allow entry %q: missing host", entry)
+	}
+	port := parsed.Port()
+	if port == "" {
+		if scheme == "https" {
+			port = "443"
+		} else {
+			port = "80"
+		}
+	}
+	switch {
+	case strings.Contains(host, ":"):
+		host = "[" + host + "]"
+	case net.ParseIP(host) == nil && !strings.Contains(host, "."):
+		host = "domain=" + host
+	}
+	return fmt.Sprintf("%s:tcp:%s", host, port), nil
 }
 
 func mergeAllow(existing, extra []string) []string {
@@ -313,7 +367,11 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 		settings.Network.Strict = *raw.Network.Strict
 	}
 	if raw.Network.Allow != nil {
-		settings.Network.Allow = mergeAllow(settings.Network.Allow, *raw.Network.Allow)
+		allow, err := normalizeAllowEntries(*raw.Network.Allow)
+		if err != nil {
+			return Settings{}, err
+		}
+		settings.Network.Allow = mergeAllow(settings.Network.Allow, allow)
 	}
 	if raw.SSH.Keys != nil {
 		settings.SSH.Keys = append([]string{}, (*raw.SSH.Keys)...)
@@ -362,11 +420,15 @@ func (s Settings) NetworkYAML() ([]byte, error) {
 	type document struct {
 		Network networkEntry `yaml:"network"`
 	}
+	allow, err := normalizeAllowEntries(s.Network.Allow)
+	if err != nil {
+		return nil, err
+	}
 	return yaml.Marshal(document{
 		Network: networkEntry{
 			Policy: s.Network.Policy,
 			Strict: s.Network.Strict,
-			Allow:  s.Network.Allow,
+			Allow:  allow,
 		},
 	})
 }
