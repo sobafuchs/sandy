@@ -2,7 +2,9 @@ package sandy
 
 import (
 	"context"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -39,6 +41,31 @@ func (h *contributionTestHost) Sleep(time.Duration) {}
 func (h *contributionTestHost) Platform() (string, string) { return "linux", "amd64" }
 
 func (h *contributionTestHost) KVM() (bool, bool) { return true, true }
+
+func (h *contributionTestHost) Output(context.Context, Cmd) (string, error) {
+	return "", os.ErrNotExist
+}
+
+func (h *contributionTestHost) LookPath(string) (string, error) { return "", os.ErrNotExist }
+
+type contributionFileInfo struct {
+	name string
+	size int64
+}
+
+func (i contributionFileInfo) Name() string       { return i.name }
+func (i contributionFileInfo) Size() int64        { return i.size }
+func (i contributionFileInfo) Mode() fs.FileMode  { return 0o644 }
+func (i contributionFileInfo) ModTime() time.Time { return time.Time{} }
+func (i contributionFileInfo) IsDir() bool        { return false }
+func (i contributionFileInfo) Sys() any           { return nil }
+
+func (h *contributionTestHost) Stat(path string) (fs.FileInfo, error) {
+	if data, ok := h.files[path]; ok {
+		return contributionFileInfo{name: filepath.Base(path), size: int64(len(data))}, nil
+	}
+	return os.Stat(path)
+}
 
 func TestPluginsDisabledByDefault(t *testing.T) {
 	settings, err := DefaultSettings()

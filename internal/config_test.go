@@ -1,6 +1,7 @@
 package sandy
 
 import (
+	"context"
 	"testing"
 )
 
@@ -11,7 +12,7 @@ func TestLoadGitConfigExpandsHome(t *testing.T) {
 		files: map[string][]byte{"/Users/u/.gitconfig": []byte("[user]\n\tname = Test\n")},
 	}
 	for _, path := range []string{"~/.gitconfig", "$HOME/.gitconfig", "${HOME}/.gitconfig"} {
-		got, err := loadGitConfig(host, path)
+		got, err := loadGitConfig(context.Background(), host, path)
 		if err != nil {
 			t.Fatalf("loadGitConfig(%q): %v", path, err)
 		}

@@ -1,6 +1,7 @@
 package sandy
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -125,18 +126,54 @@ func NameVM(dir string, slot int) string {
 	return fmt.Sprintf("%s-%d", name, slot)
 }
 
-func loadGitConfig(host Host, path string) (string, error) {
-	if path == "" {
+func loadGitConfig(ctx context.Context, host Host, path string) (string, error) {
+	if path != "" {
+		home, err := host.HomeDir()
+		if err != nil {
+			return "", err
+		}
+		resolved := expandHome(home, path)
+		data, err := host.ReadFile(resolved)
+		if err != nil {
+			return "", fmt.Errorf("reading git config %q: %w", path, err)
+		}
+		return string(data), nil
+	}
+	name := hostGitConfigValue(ctx, host, "user.name")
+	email := hostGitConfigValue(ctx, host, "user.email")
+	if name == "" && email == "" {
 		return "", nil
 	}
-	home, err := host.HomeDir()
-	if err != nil {
-		return "", err
+	var b strings.Builder
+	b.WriteString("[user]\n")
+	if name != "" {
+		fmt.Fprintf(&b, "\tname = %s\n", escapeGitConfigValue(name))
 	}
-	resolved := expandHome(home, path)
-	data, err := host.ReadFile(resolved)
-	if err != nil {
-		return "", fmt.Errorf("reading git config %q: %w", path, err)
+	if email != "" {
+		fmt.Fprintf(&b, "\temail = %s\n", escapeGitConfigValue(email))
 	}
-	return string(data), nil
+	return b.String(), nil
+}
+
+func hostGitConfigValue(ctx context.Context, host Host, key string) string {
+	out, err := host.Output(ctx, Cmd{Path: "git", Args: []string{"config", "--global", "--get", key}})
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
+}
+
+func escapeGitConfigValue(value string) string {
+	value = strings.ReplaceAll(value, "\r\n", "\n")
+	value = strings.ReplaceAll(value, "\r", "\n")
+	escaped := strings.NewReplacer(
+		"\\", "\\\\",
+		"\n", "\\n",
+		"\t", "\\t",
+		"\b", "\\b",
+	).Replace(value)
+	if strings.ContainsAny(value, "\";#") || strings.TrimSpace(value) != value {
+		return "\"" + strings.ReplaceAll(escaped, "\"", "\\\"") + "\""
+	}
+	return escaped
 }
