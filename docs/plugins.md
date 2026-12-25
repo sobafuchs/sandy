@@ -136,7 +136,7 @@ esac
 
 ### Practical example: configure an AWS profile
 
-Suppose you want every sandbox to use your host AWS profile and `~/.aws` config. Configure the plugin in user config:
+Suppose you want every sandbox to have the AWS CLI and a configured AWS profile, without copying your host `~/.aws` directory into the VM. Configure the plugin in user config:
 
 ```toml
 [plugins.aws]
@@ -148,6 +148,7 @@ Make the executable script `~/bin/sandy-aws`:
 
 ```python
 #!/usr/bin/env python3
+import base64
 import json
 import os
 import sys
@@ -156,33 +157,31 @@ action = sys.argv[1]
 json.load(sys.stdin)  # consume the context
 
 if action == "base":
-    # Install the AWS CLI into the shared agent-base snapshot.
+    # Install the AWS CLI and create its config directory in the base snapshot.
     print(json.dumps({
-        "script": "\nmise use -g --yes awscli@2\nmise reshim",
+        "script": (
+            "\nmise use -g --yes awscli@2\n"
+            "mise reshim\n"
+            "mkdir -p /root/.aws"
+        ),
         "tools": ["aws"],
     }))
 elif action == "provision":
     # Nothing needed in the per-agent provisioning VM.
     print("{}")
 elif action == "launch":
-    aws_dir = os.path.join(os.path.expanduser("~"), ".aws")
-    if not os.path.isdir(aws_dir):
-        sys.exit(f"AWS config directory not found: {aws_dir}")
-
-    profile = (
-        os.environ.get("SANDY_AWS_PROFILE")
-        or os.environ.get("AWS_PROFILE")
-        or "default"
-    )
+    profile = os.environ.get("SANDY_AWS_PROFILE", "sandbox")
+    region = os.environ.get("SANDY_AWS_REGION", "us-east-1")
+    config = f"""[profile {profile}]
+region = {region}
+output = json
+"""
     print(json.dumps({
         "env": {"AWS_PROFILE": profile},
-        "mounts": {
-            "/root/.aws": {
-                "kind": "bind",
-                "source": aws_dir,
-                "readonly": True,
-            }
-        },
+        "files": [{
+            "path": "/root/.aws/config",
+            "data": base64.b64encode(config.encode()).decode(),
+        }],
     }))
 else:
     sys.exit(f"unknown lifecycle: {action}")
@@ -196,14 +195,14 @@ chmod +x ~/bin/sandy-aws
 
 Now the plugin:
 
-- installs the AWS CLI (`aws`) into the shared `agent-base` snapshot during `base`;
-- sets `AWS_PROFILE` inside the sandbox during `launch` to `$SANDY_AWS_PROFILE`, else your host `$AWS_PROFILE`, else `default`;
-- bind-mounts your host `~/.aws` directory read-only at `/root/.aws`, so profile config and credentials are available inside the VM;
+- installs the AWS CLI (`aws`) and creates `/root/.aws` in the shared `agent-base` snapshot during `base`;
+- sets `AWS_PROFILE` inside the sandbox during `launch`, defaulting to `$SANDY_AWS_PROFILE` or `sandbox`;
+- writes `/root/.aws/config` with a matching `[profile <name>]` section using `$SANDY_AWS_REGION` (default `us-east-1`), `output = json` via base64-encoded `files`;
 - returns `{}` from `provision` because nothing needs to be written to the persistent agent volumes.
 
-Because `base` contributes the `aws` tool and an install script, changing it invalidates the base fingerprint and rebuilds the snapshot; the CLI is then available in both Claude and OpenCode sandboxes.
+Because `base` contributes the `aws` tool and install script, changing it invalidates the base fingerprint and rebuilds the snapshot; the CLI is then available in both Claude and OpenCode sandboxes. Running `SANDY_AWS_PROFILE=dev SANDY_AWS_REGION=us-west-2 sandy claude .` gives that sandbox the `dev` profile and region.
 
-Note that mounting `~/.aws` exposes your credentials to the sandbox. Use a scoped profile and only enable the plugin when you trust the agent/project. If you prefer a static copy instead of a live mount, return the config/credentials contents via launch `files` (base64-encoded) instead.
+Extend the generated config with whatever profile fields you need (`role_arn`, `source_profile`, SSO settings, `credential_process`, etc.). If you need credentials or a credentials file, add another entry to `files` as well; use scoped credentials/SSO where possible since anything written into the sandbox is visible to the agent.
 
 ## Unsupported in this MVP
 
