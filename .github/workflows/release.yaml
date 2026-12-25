@@ -49,6 +49,13 @@ jobs:
           archive="sandy_${version}_${{ matrix.goos }}_${{ matrix.goarch }}.tar.gz"
           tar -czf "$archive" sandy LICENSE README.md
 
+      - name: Smoke test
+        run: |
+          mkdir -p smoke
+          tar -xzf sandy_*.tar.gz -C smoke
+          ./smoke/sandy help
+          ./smoke/sandy version
+
       - uses: actions/upload-artifact@v4
         with:
           name: sandy-${{ matrix.goos }}-${{ matrix.goarch }}
