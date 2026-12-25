@@ -1,21 +1,39 @@
-# overview
+# sandy
 
-# high-level
+sandy is a simple microsandbox-based environment for running OpenCode and Claude Code
+in microVMs. It is built on microsandbox.
 
-- based on [microsandbox](https://docs.microsandbox.dev)
-- sandy assumes an incredibly simple `sandy.toml` at `$XDG_CONFIG_HOME`, assumes `~/.config/sandy/config.toml` if not present.
-- default allowlist in sandy/config.toml for microsandbox allows network requests to/from: claude, open code, github, gitlab, googlestorageapis.
+## Configuration
 
-# microsandbox architecture
-- multiple vms can run simultaneously, each with its own state so sqlite doesn't corrupt
+- User config lives at `$XDG_CONFIG_HOME/sandy/config.toml`, falling back to
+  `~/.config/sandy/config.toml`.
+- Built-in defaults live in `internal/assets/config.toml`; user values override or
+  extend them according to each section's documented behavior.
+- The default network allowlist permits the agents and their dependencies
+  (Claude, OpenCode, GitHub, GitLab, npm/PyPI, Go, Debian, mise). Edit with care.
 
-# package structure
-- all non-exposed code goes into `internal/`.
-- packages inside `internal/` should not import from one another.
-- prefer flat package structure to `internal/`. Nested folders should only be used after consulting with me.
-- I/O should be contained to entrypoint. Everything below uses an interface, which is fulfilled by I/O bound dependencies in DI.
+## Architecture
 
-# git
+- Multiple VMs can run simultaneously; each VM has isolated state and volumes so
+  databases such as SQLite do not corrupt across runs.
+- Host I/O and microsandbox SDK integration live in the root `main` package
+  (`main.go`, `microsandbox.go`).
 
-- always use a git worktree for each branch
-- prefer concise commit messages. use commit messages for explaining a lot of things instead of comments
+## Package structure
+
+- All non-entrypoint code lives in a single flat package under `internal/`.
+- Prefer a flat structure inside `internal/`; do not add nested packages without asking.
+- Packages under `internal/` should not import one another.
+- Keep I/O at the entrypoint. Code under `internal/` uses interfaces implemented by
+  the entrypoint via dependency injection.
+
+## Development
+
+- cgo is required because the microsandbox Go SDK wraps a bundled Rust FFI library.
+- Run `mise run test` and `mise run lint` before finishing.
+
+## Git
+
+- Always create branches in git worktrees under `.worktrees/`.
+- Use concise commit messages; explain non-obvious decisions in the commit body rather
+  than in code comments.
