@@ -1,7 +1,7 @@
 class Sandy < Formula
   desc "Stupidly simple microsandbox environment for AI agents"
   homepage "https://github.com/sobafuchs/sandy"
-  version "0.1.0"
+  version "0.3.0"
   license "MIT"
 
   # Prebuilt release tarballs (see .github/workflows/release.yaml).
@@ -9,20 +9,20 @@ class Sandy < Formula
   # release's checksums.txt.
   on_macos do
     on_arm do
-      url "https://github.com/sobafuchs/sandy/releases/download/v0.1.0/sandy_0.1.0_darwin_arm64.tar.gz"
-      sha256 "84dc396e57b3befe2d85d21493331d0d5b640aa56c9f450ffb435f15b8476e9f"
+      url "https://github.com/sobafuchs/sandy/releases/download/v0.3.0/sandy_0.3.0_darwin_arm64.tar.gz"
+      sha256 "2e059f2c19235b7aa6d6ca93be3392bafe5f52cc4315d148ebfc91be0bf0d4cf"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/sobafuchs/sandy/releases/download/v0.1.0/sandy_0.1.0_linux_amd64.tar.gz"
-      sha256 "2c4aa420a83c8479b5c402a2c463aba01ff86d1dfb8baeb4b98195a13a4fac07"
+      url "https://github.com/sobafuchs/sandy/releases/download/v0.3.0/sandy_0.3.0_linux_amd64.tar.gz"
+      sha256 "1a8525a0c0e0467ed13b5711f67b30af6528ace21737211d3b33f5c90c18000a"
     end
 
     on_arm do
-      url "https://github.com/sobafuchs/sandy/releases/download/v0.1.0/sandy_0.1.0_linux_arm64.tar.gz"
-      sha256 "ed7fef144dc2958c8a26ede44b1db9fa1b38b82bb7dd03d1894c0e6f94f631ac"
+      url "https://github.com/sobafuchs/sandy/releases/download/v0.3.0/sandy_0.3.0_linux_arm64.tar.gz"
+      sha256 "a0d7cab75344e2a3101c94404e75da2fd345588e58470f118a12230030debb57"
     end
   end
 
@@ -45,7 +45,6 @@ class Sandy < Formula
 
   test do
     assert_match "usage: sandy", shell_output("#{bin}/sandy help")
-    # Re-add a `sandy version` assertion at the next release bump:
-    # v0.1.0 predates the version command.
+    assert_match version.to_s, shell_output("#{bin}/sandy version")
   end
 end

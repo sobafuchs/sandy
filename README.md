@@ -51,10 +51,10 @@ The formula installs the prebuilt release binary, so you don't need Go or a C co
 
 ### Prebuilt tarball (no Homebrew)
 
-Download the tarball for your platform from the [v0.1.0 release](https://github.com/sobafuchs/sandy/releases/tag/v0.1.0) (`sandy_0.1.0_<os>_<arch>.tar.gz`, e.g. `sandy_0.1.0_linux_amd64.tar.gz`), extract it, and put the `sandy` binary on your `PATH`:
+Download the tarball for your platform from the [v0.3.0 release](https://github.com/sobafuchs/sandy/releases/tag/v0.3.0) (`sandy_0.3.0_<os>_<arch>.tar.gz`, e.g. `sandy_0.3.0_linux_amd64.tar.gz`), extract it, and put the `sandy` binary on your `PATH`:
 
 ```sh
-tar xzf sandy_0.1.0_linux_amd64.tar.gz
+tar xzf sandy_0.3.0_linux_amd64.tar.gz
 sudo install -m 0755 sandy /usr/local/bin/sandy # or anywhere else on your PATH
 ```
 
