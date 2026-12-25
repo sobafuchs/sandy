@@ -35,26 +35,47 @@ func toolsFingerprint(tools ToolsSettings) string {
 	}, "\n")
 }
 
-func agentBaseFingerprint(image string, agents []Agent, tools ToolsSettings, presenter string) string {
-	content := image + "\n" + strings.Join(sortedAgentNames(agents), " ") + "\n" + agentBaseBootstrap + "\n" + toolsFingerprint(tools) + "\n" + strings.TrimRight(presenter, "\n")
-	sum := sha256.Sum256([]byte(content))
+func agentBaseFingerprint(image string, agents []Agent, tools ToolsSettings, bootstrap string, files []GuestFile) string {
+	var content strings.Builder
+	content.WriteString(image)
+	content.WriteString("\n")
+	content.WriteString(strings.Join(sortedAgentNames(agents), " "))
+	content.WriteString("\n")
+	content.WriteString(bootstrap)
+	content.WriteString("\n")
+	content.WriteString(toolsFingerprint(tools))
+	for _, file := range files {
+		content.WriteString("\n")
+		content.WriteString(strings.TrimRight(string(file.Data), "\n"))
+	}
+	sum := sha256.Sum256([]byte(content.String()))
 	return hex.EncodeToString(sum[:])
 }
 
 // EnsureAgentBase builds the warm snapshot shared by every VM, or reuses it when
 // the fingerprint matches the version recorded in the guest.
-func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string, agents []Agent, tools ToolsSettings, resources ResourcesSettings, assetsDir string) error {
+func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string, agents []Agent, tools ToolsSettings, resources ResourcesSettings, assetsDir string, plugins []Plugin) error {
 	if image == "" {
 		image = defaultAgentBaseImage
 	}
 	if len(agents) == 0 {
 		return errors.New("no agents enabled in config.toml")
 	}
-	presenterData, err := host.ReadFile(filepath.Join(assetsDir, "plannotator-presenter.sh"))
-	if err != nil {
-		return err
+	contributions := make([]BaseContribution, 0, len(plugins))
+	for _, plugin := range plugins {
+		contribution, err := plugin.Base(assetsDir)
+		if err != nil {
+			return err
+		}
+		contributions = append(contributions, contribution)
 	}
-	fingerprint := agentBaseFingerprint(image, agents, tools, string(presenterData))
+	bootstrap := agentBaseBootstrap
+	var files []GuestFile
+	for _, contribution := range contributions {
+		bootstrap += contribution.Script
+		files = append(files, contribution.Files...)
+	}
+	fingerprint := agentBaseFingerprint(image, agents, tools, bootstrap, files)
 
 	cacheDir, err := CacheDir(host)
 	if err != nil {
@@ -78,19 +99,25 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 	_ = engine.RemoveSnapshotGroup(ctx, baseName())
 
 	buildName := "agent-base-build"
+	buildEnv := map[string]string{
+		"SANDY_AGENTS":           strings.Join(sortedAgentNames(agents), " "),
+		"SANDY_NODE_VERSION":     tools.Node,
+		"SANDY_PYTHON_VERSION":   tools.Python,
+		"SANDY_GO_VERSION":       tools.Go,
+		"SANDY_CLAUDE_VERSION":   tools.Claude,
+		"SANDY_OPENCODE_VERSION": tools.Opencode,
+	}
+	for _, contribution := range contributions {
+		for key, value := range contribution.Env {
+			buildEnv[key] = value
+		}
+	}
 	build, err := engine.CreateSandbox(ctx, buildName, SandboxSpec{
 		Image:      image,
 		CPUs:       resources.CPUs,
 		MemoryMiB:  resources.MemoryMiB,
 		Restricted: true,
-		Env: map[string]string{
-			"SANDY_AGENTS":           strings.Join(sortedAgentNames(agents), " "),
-			"SANDY_NODE_VERSION":     tools.Node,
-			"SANDY_PYTHON_VERSION":   tools.Python,
-			"SANDY_GO_VERSION":       tools.Go,
-			"SANDY_CLAUDE_VERSION":   tools.Claude,
-			"SANDY_OPENCODE_VERSION": tools.Opencode,
-		},
+		Env:        buildEnv,
 		Network: &NetworkConfig{
 			DefaultEgress:  "allow",
 			DefaultIngress: "allow",
@@ -106,14 +133,20 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string
 		_ = build.Close()
 	}()
 
-	if err := build.WriteFile(ctx, "/etc/plannotator-presenter.sh", presenterData); err != nil {
-		return fmt.Errorf("agent-base setup failed: %w", err)
+	for _, file := range files {
+		if err := build.WriteFile(ctx, file.Path, file.Data); err != nil {
+			return fmt.Errorf("agent-base setup failed: %w", err)
+		}
 	}
 
+	verifyTools := []string{"node", "go", "python3"}
+	for _, contribution := range contributions {
+		verifyTools = append(verifyTools, contribution.Tools...)
+	}
 	cliTools := strings.Join(sortedAgentNames(agents), " ")
-	verify := fmt.Sprintf("\nprintf '%%s\\n' '%s' > /etc/agent-base-version\nfor tool in node go python3 plannotator %s; do\n  command -v $tool >/dev/null || { echo \"error: $tool is missing after agent-base setup\" >&2; exit 1; }\ndone", fingerprint, cliTools)
+	verify := fmt.Sprintf("\nprintf '%%s\\n' '%s' > /etc/agent-base-version\nfor tool in %s %s; do\n  command -v $tool >/dev/null || { echo \"error: $tool is missing after agent-base setup\" >&2; exit 1; }\ndone", fingerprint, strings.Join(verifyTools, " "), cliTools)
 
-	code, err := build.RunScript(ctx, agentBaseBootstrap+verify, func(s string) { host.Printf("%s", s) }, func(s string) { host.PrintfErr("%s", s) })
+	code, err := build.RunScript(ctx, bootstrap+verify, func(s string) { host.Printf("%s", s) }, func(s string) { host.PrintfErr("%s", s) })
 	if err != nil || code != 0 {
 		return errors.New("agent-base setup failed")
 	}

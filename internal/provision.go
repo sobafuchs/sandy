@@ -8,12 +8,17 @@ import (
 )
 
 // ProvisionAgent installs the agent's plugins and config into its named volumes.
-func ProvisionAgent(ctx context.Context, host Host, engine Engine, agent Agent, assetsDir, gitConfig string, resources ResourcesSettings) error {
-	spec, err := provisionRestoreSpec(agent, resources)
-	if err != nil {
-		return err
+func ProvisionAgent(ctx context.Context, host Host, engine Engine, agent Agent, assetsDir, gitConfig string, resources ResourcesSettings, plugins []Plugin) error {
+	contributions := make([]ProvisionContribution, 0, len(plugins))
+	for _, plugin := range plugins {
+		contribution, err := plugin.Provision(agent, assetsDir)
+		if err != nil {
+			return err
+		}
+		contributions = append(contributions, contribution)
 	}
 
+	spec := provisionRestoreSpec(agent, resources, contributions)
 	name := fmt.Sprintf("sandy-provision-%d", time.Now().UnixNano())
 	sb, err := engine.SpawnSandbox(ctx, baseName(), name, spec)
 	if err != nil {
@@ -24,12 +29,22 @@ func ProvisionAgent(ctx context.Context, host Host, engine Engine, agent Agent, 
 		_ = sb.Close()
 	}()
 
-	if err := copyGuestFiles(ctx, host, sb, agent, assetsDir, gitConfig, false); err != nil {
+	var pluginFiles []GuestFile
+	for _, contribution := range contributions {
+		pluginFiles = append(pluginFiles, contribution.Files...)
+	}
+	if err := copyGuestFiles(ctx, host, sb, agent, gitConfig, false, pluginFiles); err != nil {
 		return fmt.Errorf("%s setup failed, rerun this command: %w", agentTitle(agent), err)
 	}
 
 	host.Printf("Setting up %s...\n", agentTitle(agent))
-	code, err := sb.RunScript(ctx, provisionScript(agent), func(s string) { host.Printf("%s", s) }, func(s string) { host.PrintfErr("%s", s) })
+	script := provisionScript(agent)
+	for _, contribution := range contributions {
+		if contribution.Script != "" {
+			script += "\n\n" + contribution.Script
+		}
+	}
+	code, err := sb.RunScript(ctx, script, func(s string) { host.Printf("%s", s) }, func(s string) { host.PrintfErr("%s", s) })
 	if err != nil || code != 0 {
 		return fmt.Errorf("%s setup failed, rerun this command", agentTitle(agent))
 	}
@@ -43,7 +58,7 @@ func agentTitle(agent Agent) string {
 	return "OpenCode"
 }
 
-func provisionRestoreSpec(agent Agent, resources ResourcesSettings) (RestoreSpec, error) {
+func provisionRestoreSpec(agent Agent, resources ResourcesSettings, contributions []ProvisionContribution) RestoreSpec {
 	spec := RestoreSpec{
 		CPUs:       resources.CPUs,
 		MemoryMiB:  resources.MemoryMiB,
@@ -52,16 +67,22 @@ func provisionRestoreSpec(agent Agent, resources ResourcesSettings) (RestoreSpec
 		Env:        sandboxEnv(agent),
 	}
 	addSandboxMounts(spec.Mounts, agent)
-	return spec, nil
+	for _, contribution := range contributions {
+		for key, value := range contribution.Env {
+			spec.Env[key] = value
+		}
+		for dest, mount := range contribution.Mounts {
+			spec.Mounts[dest] = mount
+		}
+	}
+	return spec
 }
 
-func copyGuestFiles(ctx context.Context, host Host, sb Sandbox, agent Agent, assetsDir, gitConfig string, includeAuth bool) error {
-	presenterData, err := host.ReadFile(filepath.Join(assetsDir, "plannotator-presenter.sh"))
-	if err != nil {
-		return err
-	}
-	if err := sb.WriteFile(ctx, "/etc/plannotator-presenter.sh", presenterData); err != nil {
-		return err
+func copyGuestFiles(ctx context.Context, host Host, sb Sandbox, agent Agent, gitConfig string, includeAuth bool, pluginFiles []GuestFile) error {
+	for _, file := range pluginFiles {
+		if err := sb.WriteFile(ctx, file.Path, file.Data); err != nil {
+			return err
+		}
 	}
 
 	if gitConfig != "" {

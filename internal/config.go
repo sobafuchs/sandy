@@ -6,7 +6,10 @@ import (
 	"strings"
 )
 
-const OpencodeGuestPort = 49375
+const (
+	OpencodeGuestPort = 49375
+	opencodeHostStart = 49375
+)
 
 // Mount is an extra host folder or named volume mounted into the VM.
 type Mount struct {
@@ -25,18 +28,22 @@ type VMConfig struct {
 
 	Mounts map[string]MountSpec
 
-	PlannotatorPort int
-	OpencodePort    int
-	BridgeDir       string
-	SSHAgentSocket  string
-	CPUs            int
-	MemoryMiB       int
+	PluginEnv    map[string]string
+	PluginMounts map[string]MountSpec
+	PluginPorts  []PortSpec
+	OpencodePort int
+
+	SSHAgentSocket string
+	CPUs           int
+	MemoryMiB      int
 }
 
 // RestoreSpec builds the SDK restore request for this VM.
 func (v VMConfig) RestoreSpec() RestoreSpec {
 	env := sandboxEnv(v.Agent)
-	env["PLANNOTATOR_PORT"] = fmt.Sprintf("%d", v.PlannotatorPort)
+	for key, value := range v.PluginEnv {
+		env[key] = value
+	}
 
 	mounts := map[string]MountSpec{}
 	addSandboxMounts(mounts, v.Agent)
@@ -45,12 +52,14 @@ func (v VMConfig) RestoreSpec() RestoreSpec {
 		mounts["/root/.local/state/opencode"] = MountSpec{Kind: MountNamed, Source: "opencode-state-" + v.VMName}
 	}
 	mounts["/workspace"] = MountSpec{Kind: MountBind, Source: v.ProjectDir}
-	mounts["/run/plannotator-browser"] = MountSpec{Kind: MountBind, Source: v.BridgeDir}
+	for dest, spec := range v.PluginMounts {
+		mounts[dest] = spec
+	}
 	for dest, spec := range v.Mounts {
 		mounts[dest] = spec
 	}
 
-	ports := []PortSpec{{HostPort: v.PlannotatorPort, GuestPort: v.PlannotatorPort}}
+	ports := append([]PortSpec{}, v.PluginPorts...)
 	if v.Agent == AgentOpencode {
 		ports = append(ports, PortSpec{HostPort: v.OpencodePort, GuestPort: OpencodeGuestPort})
 	}
@@ -74,11 +83,8 @@ func (v VMConfig) RestoreSpec() RestoreSpec {
 
 func sandboxEnv(agent Agent) map[string]string {
 	env := map[string]string{
-		"GOPATH":               "/root/go",
-		"NPM_CONFIG_PREFIX":    "/root/.npm-global",
-		"PLANNOTATOR_DATA_DIR": "/root/.local/share/plannotator",
-		"PLANNOTATOR_REMOTE":   "1",
-		"PLANNOTATOR_URL_HOST": "localhost",
+		"GOPATH":            "/root/go",
+		"NPM_CONFIG_PREFIX": "/root/.npm-global",
 	}
 	if agent == AgentClaude {
 		env["CLAUDE_CONFIG_DIR"] = "/root/.claude"
@@ -90,7 +96,6 @@ func sandboxEnv(agent Agent) map[string]string {
 func addSandboxMounts(mounts map[string]MountSpec, agent Agent) {
 	mounts["/root/go"] = MountSpec{Kind: MountNamed, Source: "go-path"}
 	mounts["/root/.cache/go-build"] = MountSpec{Kind: MountNamed, Source: "go-cache"}
-	mounts["/root/.local/share/plannotator"] = MountSpec{Kind: MountNamed, Source: "plannotator-data"}
 	mounts["/root/.local/state/mise"] = MountSpec{Kind: MountNamed, Source: "mise-state"}
 	if agent == AgentClaude {
 		mounts["/root/.claude"] = MountSpec{Kind: MountNamed, Source: "claude-config"}

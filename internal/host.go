@@ -41,6 +41,6 @@ type Host interface {
 
 	PortInUse(port int) bool
 	ProcessAlive(pid int) bool
-	OpenURL(url string)
+	OpenURL(label, url string)
 	Sleep(d time.Duration)
 }
