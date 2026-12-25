@@ -123,16 +123,12 @@ allow = ["example.com:tcp:443", "github.com:tcp:443"]
 keys = ["~/.ssh/github", "~/.ssh/work"]
 
 [git]
-config = """
-[user]
-  name = Test User
-  email = test@example.com
-"""
+config = "~/.gitconfig"
 `), &defaults)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(settings.Git.Config, "test@example.com") {
+	if settings.Git.Config != "~/.gitconfig" {
 		t.Fatalf("git config = %q", settings.Git.Config)
 	}
 	if settings.Base.Image != "debian:bookworm" {

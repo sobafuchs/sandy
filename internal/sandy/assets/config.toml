@@ -9,13 +9,9 @@ enabled = ["claude", "opencode"]
 [base]
 image = "jdxcode/mise:2026.12.16-debian"
 
-# Optional git config written to /etc/gitconfig in every sandbox.
+# Optional host git config file copied to /etc/gitconfig in every sandbox.
 # [git]
-# config = """
-# [user]
-#   name = Your Name
-#   email = you@example.com
-# """
+# config = "~/.gitconfig"
 
 # Optional SSH keys forwarded into the sandbox. No keys are forwarded by default.
 # [ssh]

@@ -30,7 +30,11 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 	if err := EnsureAgentBase(ctx, host, engine, settings.Base.Image, settings.Agents.Enabled, assetsDir); err != nil {
 		return err
 	}
-	if err := ProvisionAgent(ctx, host, engine, cfg.Agent, assetsDir, settings.Git.Config); err != nil {
+	gitConfig, err := loadGitConfig(host, settings.Git.Config)
+	if err != nil {
+		return err
+	}
+	if err := ProvisionAgent(ctx, host, engine, cfg.Agent, assetsDir, gitConfig); err != nil {
 		return err
 	}
 
@@ -121,7 +125,7 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		_ = sb.Close()
 	}()
 
-	if err := copyGuestFiles(ctx, host, sb, cfg.Agent, assetsDir, settings.Git.Config, true); err != nil {
+	if err := copyGuestFiles(ctx, host, sb, cfg.Agent, assetsDir, gitConfig, true); err != nil {
 		return err
 	}
 

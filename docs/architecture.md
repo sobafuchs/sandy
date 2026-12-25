@@ -13,7 +13,7 @@ sandy uses the [microsandbox Go SDK](https://github.com/superradcompany/microsan
 5. **Per-launch sandbox.** Each `sandy opencode .` or `sandy claude .` restores the head of `agent-base` into a fresh VM and layers the launch-specific state on top:
    - the chosen project folder at `/workspace`, extra `-v` mounts, and the Plannotator browser bridge;
    - shared named volumes (`go-path`, `go-cache`, `plannotator-data`, agent config/cache, plus per-VM `opencode-data-<vm>` and `opencode-state-<vm>` for OpenCode);
-   - guest files copied in (`/etc/gitconfig` from `config.toml`, `/etc/opencode-auth.json` for OpenCode);
+   - guest files copied in (`/etc/gitconfig` from the file configured in `config.toml`, `/etc/opencode-auth.json` for OpenCode);
    - published loopback ports, the host SSH agent over vsock (only when `[ssh] keys` is configured in `config.toml`), and the network allowlist from `~/.config/sandy/config.toml` (falling back to the built-in defaults when it is absent);
    - a `/bin/sh -lc` interactive attach that `exec`s the agent CLI.
 

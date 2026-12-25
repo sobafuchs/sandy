@@ -34,12 +34,8 @@ enabled = ["claude", "opencode"]
 [base]
 image = "jdxcode/mise:2026.12.16-debian"
 
-[git]
-config = """
-[user]
-  name = Your Name
-  email = you@example.com
-"""
+# [git]
+# config = "~/.gitconfig"
 
 [network]
 policy = "public"
@@ -51,7 +47,7 @@ allow = [
 ]
 ```
 
-`agents.enabled` controls which agent CLIs are installed in and allowed to launch from the base snapshot; it replaces the default list and defaults to both agents. `base.image` controls the image used to build the shared `agent-base` snapshot; it defaults to `jdxcode/mise:2026.12.16-debian`. `git.config` is optional and is written to `/etc/gitconfig` inside each sandbox. Network entries use the microsandbox format: `"host"`, `"*.host"` (includes the host itself), or `"host:tcp:port"`. Entries in `network.allow` are merged with the built-in defaults (duplicates are dropped).
+`agents.enabled` controls which agent CLIs are installed in and allowed to launch from the base snapshot; it replaces the default list and defaults to both agents. `base.image` controls the image used to build the shared `agent-base` snapshot; it defaults to `jdxcode/mise:2026.12.16-debian`. `git.config` is optional and points to a host file copied to `/etc/gitconfig` inside each sandbox. Network entries use the microsandbox format: `"host"`, `"*.host"` (includes the host itself), or `"host:tcp:port"`. Entries in `network.allow` are merged with the built-in defaults (duplicates are dropped).
 
 SSH keys are not forwarded by default. To forward keys from the host, add:
 

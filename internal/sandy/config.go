@@ -116,3 +116,19 @@ func NameVM(dir string, slot int) string {
 	}
 	return fmt.Sprintf("%s-%d", name, slot)
 }
+
+func loadGitConfig(host Host, path string) (string, error) {
+	if path == "" {
+		return "", nil
+	}
+	home, err := host.HomeDir()
+	if err != nil {
+		return "", err
+	}
+	resolved := expandHome(home, path)
+	data, err := host.ReadFile(resolved)
+	if err != nil {
+		return "", fmt.Errorf("reading git config %q: %w", path, err)
+	}
+	return string(data), nil
+}
