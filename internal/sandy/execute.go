@@ -109,6 +109,7 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		SSHAgentSocket:  sshSocket,
 		CPUs:            settings.Resources.CPUs,
 		MemoryMiB:       settings.Resources.MemoryMiB,
+		DenySecrets:     host.Getenv("_SANDY_SANDBOXED") == "1",
 	}
 
 	sb, err := engine.LaunchSandbox(

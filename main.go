@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"syscall"
 	"time"
@@ -30,7 +31,7 @@ func main() {
 	}
 
 	host := osHost{}
-	if os.Getenv("_SANDY_SANDBOXED") != "1" {
+	if runtime.GOOS == "darwin" && os.Getenv("_SANDY_SANDBOXED") != "1" {
 		err = runSandboxed(host, cfg)
 	} else {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
@@ -59,8 +60,8 @@ func main() {
 }
 
 // runSandboxed claims the bridge port, creates the read-blocking canaries, then
-// re-executes sandy under sandbox-exec. The parent stays unprofiled so it can
-// clean up the canary folder after the child exits.
+// re-executes sandy under sandbox-exec on macOS. The parent stays unprofiled so
+// it can clean up the canary folder after the child exits.
 func runSandboxed(host sandy.Host, cfg sandy.Config) error {
 	sandboxExec, err := exec.LookPath("sandbox-exec")
 	if err != nil {

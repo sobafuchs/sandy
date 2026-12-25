@@ -36,7 +36,7 @@
 
   <rect x="450" y="138" width="350" height="86" rx="10" fill="#f0fdf4" stroke="#86efac"/>
   <text x="466" y="160" class="boxTitle">2. Child under sandbox-exec</text>
-  <text x="466" y="179" class="boxSub">deny-secrets.sb blocks .env / app.env reads</text>
+  <text x="466" y="179" class="boxSub">deny-secrets.sb blocks .env / app.env reads (macOS)</text>
   <text x="466" y="196" class="boxSub">for all host helpers and runtime children</text>
   <text x="466" y="213" class="boxSub">Go SDK: EnsureRuntime · Create · Spawn</text>
 

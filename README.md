@@ -3,7 +3,7 @@
 sandy is a works-out-of-the-box stupidly simple microsandbox environment designed for your AI agents. sandy prioritizes simplicity over
 configuration and may not be the right tool for you if you have special use cases. sandy may be the right tool for you if:
 
-- you use macOS
+- you use macOS or Linux
 - you use Open Code or Claude Code (other providers may be supported in the future)
 - you want to run your agents in a secure sandbox without worrying about configuration
 - you don't want to use closed-source docker sandboxes
@@ -21,7 +21,7 @@ The CLI uses the microsandbox Go SDK (`github.com/superradcompany/microsandbox/s
 
 ## Building
 
-`sandy` unfortunately requires cgo (`CGO_ENABLED=1`, plus Xcode command line tools/clang on macOS). This is a requirement of the microsandbox Go SDK, not something sandy does directly: microsandbox's Go bindings call a bundled Rust FFI library (extracted and loaded at runtime) through a cgo bridge, so the SDK cannot be built with `CGO_ENABLED=0`.
+`sandy` unfortunately requires cgo (`CGO_ENABLED=1`, plus Xcode command line tools/clang on macOS or gcc/clang on Linux). This is a requirement of the microsandbox Go SDK, not something sandy does directly: microsandbox's Go bindings call a bundled Rust FFI library (extracted and loaded at runtime) through a cgo bridge, so the SDK cannot be built with `CGO_ENABLED=0`. On Linux, microsandbox requires KVM and glibc (musl/Alpine is unsupported).
 
 ## Configuration
 
@@ -70,6 +70,6 @@ keys = ["~/.ssh/github", "~/.ssh/gitlab"]
 
 ## Architecture
 
-sandy builds one warm `agent-base` snapshot and restores a fresh sandbox from it for each launch, layering the project, mounts, auth, network rules and agent state on top. Keeping a single shared `agent-base` snapshot (rather than one per agent/config) is an intentional shortcut to keep things simple for now; changing `[base]`, `[agents]`, or `[tools]` rebuilds it.
+sandy builds one warm `agent-base` snapshot and restores a fresh sandbox from it for each launch, layering the project, mounts, auth, network rules and agent state on top. Secret-file blocking (`.env` / `app.env`) is currently macOS-only via `sandbox-exec`; Linux launches skip that host guard. Keeping a single shared `agent-base` snapshot (rather than one per agent/config) is an intentional shortcut to keep things simple for now; changing `[base]`, `[agents]`, or `[tools]` rebuilds it.
 
 See [docs/architecture.md](docs/architecture.md) for the [architecture diagram](docs/architecture.svg) and the snapshot/sandbox lifecycle.
