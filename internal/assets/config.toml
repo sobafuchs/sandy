@@ -82,4 +82,9 @@ allow = [
   "mise-versions.jdx.dev:tcp:443",
   "nodejs.org:tcp:443",
   "dl.google.com:tcp:443",
+
+  # mise: GitHub artifact attestation verification
+  "tuf-repo-cdn.sigstore.dev:tcp:443",
+  "tuf-repo.github.com:tcp:443",
+  "timestamp.githubapp.com:tcp:443",
 ]
