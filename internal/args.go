@@ -14,6 +14,7 @@ const (
 )
 
 const Usage = `usage: sandy {opencode|claude} [-v SOURCE:DEST[:OPTIONS]]... DIR
+       sandy version
        sandy help`
 
 var ErrHelp = errors.New("help requested")
