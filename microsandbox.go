@@ -145,7 +145,7 @@ func (e *sdkEngine) LaunchSandbox(ctx context.Context, group, name string, spec 
 		return nil, err
 	}
 	networkPath := networkFile.Name()
-	defer os.Remove(networkPath)
+	defer func() { _ = os.Remove(networkPath) }()
 	if _, err := networkFile.Write(networkYAML); err != nil {
 		_ = networkFile.Close()
 		return nil, err
@@ -301,7 +301,7 @@ func (s *sdkSandbox) RunScript(ctx context.Context, script string, out, errOut f
 	if err != nil {
 		return -1, err
 	}
-	defer handle.Close()
+	defer func() { _ = handle.Close() }()
 
 	code := 0
 	for {
