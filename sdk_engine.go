@@ -12,7 +12,7 @@ import (
 
 	m "github.com/superradcompany/microsandbox/sdk/go"
 
-	"sandy/internal/sandy"
+	"sandy/internal"
 )
 
 type sdkEngine struct {
