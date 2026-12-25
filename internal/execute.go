@@ -242,6 +242,11 @@ func expandHome(home, path string) string {
 	if strings.HasPrefix(path, "~/") {
 		return filepath.Join(home, strings.TrimPrefix(path, "~/"))
 	}
+	if path == "$HOME" || path == "${HOME}" {
+		return home
+	}
+	path = strings.ReplaceAll(path, "${HOME}", home)
+	path = strings.ReplaceAll(path, "$HOME", home)
 	return path
 }
 

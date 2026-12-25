@@ -4,6 +4,23 @@ import (
 	"testing"
 )
 
+func TestLoadGitConfigExpandsHome(t *testing.T) {
+	host := pathHost{
+		env:   map[string]string{},
+		home:  "/Users/u",
+		files: map[string][]byte{"/Users/u/.gitconfig": []byte("[user]\n\tname = Test\n")},
+	}
+	for _, path := range []string{"~/.gitconfig", "$HOME/.gitconfig", "${HOME}/.gitconfig"} {
+		got, err := loadGitConfig(host, path)
+		if err != nil {
+			t.Fatalf("loadGitConfig(%q): %v", path, err)
+		}
+		if want := "[user]\n\tname = Test\n"; got != want {
+			t.Fatalf("loadGitConfig(%q) = %q, want %q", path, got, want)
+		}
+	}
+}
+
 func TestRestoreSpecClaude(t *testing.T) {
 	vm := VMConfig{
 		Agent:           AgentClaude,
