@@ -1,0 +1,85 @@
+# sandy configuration. This file is optional; built-in defaults are used when absent.
+# Default path: $XDG_CONFIG_HOME/sandy/config.toml or ~/.config/sandy/config.toml
+#
+# Agents sandy is allowed to launch. This list replaces the default; it is not merged.
+[agents]
+enabled = ["claude", "opencode"]
+
+# CPU and memory allocated to every VM. Format for memory: "4G", "512M", etc.
+[resources]
+cpus = 2
+memory = "4G"
+
+# Base image used to build the shared agent-base snapshot.
+[base]
+image = "jdxcode/mise:2026.12.16-debian"
+
+# Tool versions installed in the base snapshot. Use a range for the latest
+# compatible release, or pin an exact version if needed. When [tools] is set it
+# replaces the default table, so all entries are required.
+[tools]
+node = "24"
+python = "3.15"
+go = "1.27"
+postgresql = "17"
+claude = "2"
+opencode = "2"
+
+# Optional host git config file copied to /etc/gitconfig in every sandbox.
+# [git]
+# config = "~/.gitconfig"
+
+# Optional SSH keys forwarded into the sandbox. No keys are forwarded by default.
+# [ssh]
+# keys = [
+#   "~/.ssh/github",
+#   "~/.ssh/gitlab",
+# ]
+
+# Network allowlist entries follow the microsandbox format:
+#   "host", "*.host" (includes the host itself), or "host:tcp:port"
+# User entries are merged with these defaults.
+
+[network]
+policy = "public"
+strict = false
+allow = [
+  # OpenCode
+  "*.opencode.ai:tcp:443",
+
+  # Claude
+  "api.anthropic.com:tcp:443",
+  "claude.ai:tcp:443",
+  "platform.claude.com:tcp:443",
+  "mcp-proxy.anthropic.com:tcp:443",
+  "downloads.claude.ai:tcp:443",
+  "code.claude.com:tcp:443",
+
+  # GitHub
+  "github.com:tcp:443",
+  "github.com:tcp:22",
+  "api.github.com:tcp:443",
+  "*.githubusercontent.com:tcp:443",
+
+  # GitLab
+  "gitlab.com:tcp:443",
+  "gitlab.com:tcp:22",
+
+  # npm, PyPI
+  "registry.npmjs.org:tcp:443",
+  "pypi.org:tcp:443",
+  "files.pythonhosted.org:tcp:443",
+
+  # Go
+  "proxy.golang.org:tcp:443",
+  "sum.golang.org:tcp:443",
+  "storage.googleapis.com:tcp:443",
+
+  # Debian (git, curl and ssh are installed at every launch)
+  "deb.debian.org:tcp:80",
+
+  # mise: new tools or versions from a project's mise.toml
+  "mise-versions.jdx.dev:tcp:443",
+  "nodejs.org:tcp:443",
+  "dl.google.com:tcp:443",
+]

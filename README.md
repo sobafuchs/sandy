@@ -3,9 +3,73 @@
 sandy is a works-out-of-the-box stupidly simple microsandbox environment designed for your AI agents. sandy prioritizes simplicity over
 configuration and may not be the right tool for you if you have special use cases. sandy may be the right tool for you if:
 
-- you use macOS
+- you use macOS or Linux
 - you use Open Code or Claude Code (other providers may be supported in the future)
 - you want to run your agents in a secure sandbox without worrying about configuration
 - you don't want to use closed-source docker sandboxes
 
+## Usage
 
+```sh
+sandy opencode .
+sandy claude .
+sandy opencode -v ../other:/workspace/other .
+sandy help
+```
+
+The CLI uses the microsandbox Go SDK (`github.com/superradcompany/microsandbox/sdk/go`). On headless Linux, Plannotator URLs are printed as `Plannotator: <url>`; `$BROWSER` is honored when set.
+
+## Building
+
+`sandy` unfortunately requires cgo (`CGO_ENABLED=1`, plus Xcode command line tools/clang on macOS or gcc/clang on Linux). This is a requirement of the microsandbox Go SDK, not something sandy does directly: microsandbox's Go bindings call a bundled Rust FFI library (extracted and loaded at runtime) through a cgo bridge, so the SDK cannot be built with `CGO_ENABLED=0`. On Linux, microsandbox requires KVM and glibc (musl/Alpine is unsupported).
+
+## Configuration
+
+Configuration lives in `$XDG_CONFIG_HOME/sandy/config.toml` (or `~/.config/sandy/config.toml`). If the file is absent, built-in defaults are used. Runtime cache state lives in `$XDG_CACHE_HOME/microsandbox` (or `~/.cache/microsandbox`).
+
+```toml
+[agents]
+enabled = ["claude", "opencode"]
+
+[resources]
+cpus = 2
+memory = "4G"
+
+[base]
+image = "jdxcode/mise:2026.12.16-debian"
+
+[tools]
+node = "24"
+python = "3.15"
+go = "1.27"
+postgresql = "17"
+claude = "2"
+opencode = "2"
+
+# [git]
+# config = "~/.gitconfig"
+
+[network]
+policy = "public"
+strict = false
+allow = [
+  "*.opencode.ai:tcp:443",
+  "github.com:tcp:443",
+  "github.com:tcp:22",
+]
+```
+
+`agents.enabled` controls which agent CLIs are installed in and allowed to launch from the base snapshot; it replaces the default list and defaults to both agents. `resources.cpus` and `resources.memory` control the CPU/RAM allocation for the base build, provisioning, verification, and launch VMs (defaults: 2 CPUs and 4G). `tools` controls the mise/npm version ranges installed into the base snapshot; defaults use compatible major/minor ranges rather than exact patch releases, and you can pin an exact version if needed. When `[tools]` is present it replaces the entire default table, so all entries are required. `base.image` controls the image used to build the shared `agent-base` snapshot; it defaults to `jdxcode/mise:2026.12.16-debian`. `git.config` is optional and points to a host file copied to `/etc/gitconfig` inside each sandbox. Network entries use the microsandbox format: `"host"`, `"*.host"` (includes the host itself), or `"host:tcp:port"`. Entries in `network.allow` are merged with the built-in defaults (duplicates are dropped).
+
+SSH keys are not forwarded by default. To forward keys from the host, add:
+
+```toml
+[ssh]
+keys = ["~/.ssh/github", "~/.ssh/gitlab"]
+```
+
+## Architecture
+
+sandy builds one warm `agent-base` snapshot and restores a fresh sandbox from it for each launch, layering the project, mounts, auth, network rules and agent state on top. Secret-file blocking (`.env` / `app.env`) is currently macOS-only via `sandbox-exec`; Linux launches skip that host guard. Keeping a single shared `agent-base` snapshot (rather than one per agent/config) is an intentional shortcut to keep things simple for now; changing `[base]`, `[agents]`, or `[tools]` rebuilds it.
+
+See [docs/architecture.md](docs/architecture.md) for the [architecture diagram](docs/architecture.svg) and the snapshot/sandbox lifecycle.
