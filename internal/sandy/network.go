@@ -19,9 +19,14 @@ type BaseSettings struct {
 	Image string
 }
 
+type SSHSettings struct {
+	Keys []string
+}
+
 type Settings struct {
 	Base    BaseSettings
 	Network NetworkSettings
+	SSH     SSHSettings
 }
 
 type NetworkConfig struct {
@@ -49,6 +54,9 @@ type tomlConfig struct {
 		Strict *bool     `toml:"strict"`
 		Allow  *[]string `toml:"allow"`
 	} `toml:"network"`
+	SSH struct {
+		Keys *[]string `toml:"keys"`
+	} `toml:"ssh"`
 }
 
 // DefaultSettings returns the built-in configuration.
@@ -121,6 +129,9 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 	}
 	if raw.Network.Allow != nil {
 		settings.Network.Allow = append([]string{}, (*raw.Network.Allow)...)
+	}
+	if raw.SSH.Keys != nil {
+		settings.SSH.Keys = append([]string{}, (*raw.SSH.Keys)...)
 	}
 	return settings, nil
 }

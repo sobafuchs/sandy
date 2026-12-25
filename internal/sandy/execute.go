@@ -2,7 +2,6 @@ package sandy
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -60,7 +59,7 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		extraMounts[dest] = mountSpec
 	}
 
-	sshSocket, err := setupSSHAgent(host, cfg.Agent)
+	sshSocket, err := setupSSHAgent(host, cfg.Agent, settings.SSH.Keys)
 	if err != nil {
 		return err
 	}
@@ -187,46 +186,60 @@ func isPathMount(source string) bool {
 		strings.HasPrefix(source, "/") || strings.HasPrefix(source, "~/")
 }
 
-func setupSSHAgent(host Host, agent Agent) (string, error) {
+func setupSSHAgent(host Host, agent Agent, keys []string) (string, error) {
+	if len(keys) == 0 {
+		return "", nil
+	}
 	home, err := host.HomeDir()
 	if err != nil {
 		return "", err
 	}
+	sshDir := filepath.Join(home, ".ssh")
+	if err := host.MkdirAll(sshDir, 0o700); err != nil {
+		return "", err
+	}
 
-	keys := []string{"gitlab"}
 	socketName := "sandbox-agent.sock"
 	if agent == AgentOpencode {
-		keys = []string{"github", "homelab"}
 		socketName = "opencode-agent.sock"
 	}
-	socket := filepath.Join(home, ".ssh", socketName)
+	socket := filepath.Join(sshDir, socketName)
 
 	env := []string{"SSH_AUTH_SOCK=" + socket}
 	if _, err := host.Output(context.Background(), Cmd{Path: "ssh-add", Args: []string{"-l"}, Env: env}); err == nil {
 		return socket, nil
 	}
 
+	keyPaths := make([]string, 0, len(keys))
+	for _, key := range keys {
+		keyPath := expandHome(home, key)
+		info, statErr := host.Stat(keyPath)
+		if statErr != nil || info.IsDir() {
+			return "", fmt.Errorf("ssh key %q not found", key)
+		}
+		keyPaths = append(keyPaths, keyPath)
+	}
+
 	_ = host.RemoveAll(socket)
 	if _, err := host.Output(context.Background(), Cmd{Path: "ssh-agent", Args: []string{"-a", socket}}); err != nil {
 		return "", fmt.Errorf("failed to start ssh-agent: %w", err)
 	}
-
-	added := 0
-	for _, key := range keys {
-		keyPath := filepath.Join(home, ".ssh", key)
-		info, statErr := host.Stat(keyPath)
-		if statErr != nil || info.IsDir() {
-			continue
-		}
+	for _, keyPath := range keyPaths {
 		if _, err := host.Output(context.Background(), Cmd{Path: "ssh-add", Args: []string{keyPath}, Env: env}); err != nil {
-			return "", err
+			return "", fmt.Errorf("failed to add ssh key %s: %w", keyPath, err)
 		}
-		added++
-	}
-	if added == 0 {
-		return "", errors.New("no host SSH keys found for sandbox")
 	}
 	return socket, nil
+}
+
+func expandHome(home, path string) string {
+	if path == "~" {
+		return home
+	}
+	if strings.HasPrefix(path, "~/") {
+		return filepath.Join(home, strings.TrimPrefix(path, "~/"))
+	}
+	return path
 }
 
 // prepareOpencodeAuth exports host OpenCode auth into the cache file the VM imports.

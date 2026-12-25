@@ -89,7 +89,9 @@ func TestDefaultSettings(t *testing.T) {
 	if len(settings.Network.Allow) == 0 {
 		t.Fatal("default allowlist is empty")
 	}
-
+	if len(settings.SSH.Keys) != 0 {
+		t.Fatalf("ssh keys should have no defaults: %v", settings.SSH.Keys)
+	}
 }
 
 func TestParseSettingsOverride(t *testing.T) {
@@ -104,6 +106,9 @@ image = "debian:bookworm"
 [network]
 strict = true
 allow = ["example.com:tcp:443"]
+
+[ssh]
+keys = ["~/.ssh/github", "~/.ssh/work"]
 `), &defaults)
 	if err != nil {
 		t.Fatal(err)
@@ -119,6 +124,9 @@ allow = ["example.com:tcp:443"]
 	}
 	if settings.Network.Policy != "public" {
 		t.Fatalf("policy = %q", settings.Network.Policy)
+	}
+	if len(settings.SSH.Keys) != 2 || settings.SSH.Keys[1] != "~/.ssh/work" {
+		t.Fatalf("ssh keys = %v", settings.SSH.Keys)
 	}
 }
 

@@ -5,6 +5,13 @@
 [base]
 image = "jdxcode/mise:2026.12.16-debian"
 
+# Optional SSH keys forwarded into the sandbox. No keys are forwarded by default.
+# [ssh]
+# keys = [
+#   "~/.ssh/github",
+#   "~/.ssh/gitlab",
+# ]
+
 # Network allowlist entries follow the microsandbox format:
 #   "host", "*.host" (includes the host itself), or "host:tcp:port"
 

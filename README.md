@@ -41,7 +41,14 @@ allow = [
 ]
 ```
 
-`base.image` controls the image used to build the shared `agent-base-<profile>` snapshot; it defaults to `jdxcode/mise:2026.12.16-debian`. Network entries use the microsandbox syntax: `"host"`, `"*.host"` (includes the host itself), or `"host:tcp:port"`.
+`base.image` controls the image used to build the shared `agent-base-<profile>` snapshot; it defaults to `jdxcode/mise:2026.12.16-debian`. Network entries use the microsandbox format: `"host"`, `"*.host"` (includes the host itself), or `"host:tcp:port"`.
+
+SSH keys are not forwarded by default. To forward keys from the host, add:
+
+```toml
+[ssh]
+keys = ["~/.ssh/github", "~/.ssh/gitlab"]
+```
 
 ## Architecture
 

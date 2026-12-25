@@ -139,9 +139,11 @@ for f in .env app.env; do
     exit 1
   fi
 done
-# Connect to the SSH agent forwarded from the host.
-socat UNIX-LISTEN:/tmp/ssh-agent.sock,fork,unlink-early,mode=600 VSOCK-CONNECT:2:3552 &
-export SSH_AUTH_SOCK=/tmp/ssh-agent.sock
+# Connect to the SSH agent forwarded from the host when configured.
+if [ "${SANDY_SSH_AUTH:-}" = "1" ]; then
+  socat UNIX-LISTEN:/tmp/ssh-agent.sock,fork,unlink-early,mode=600 VSOCK-CONNECT:2:3552 &
+  export SSH_AUTH_SOCK=/tmp/ssh-agent.sock
+fi
 # Pass the project's mise [env] to claude. Keep PATH on shims so other mounted repos use their own tool versions.
 if mise exec -- true; then
   exec mise exec -- env PATH="$PATH" claude --dangerously-skip-permissions
@@ -160,9 +162,11 @@ if opencode --standalone auth list 2>/dev/null | grep -q "No authenticated integ
     opencode --standalone auth import < /etc/opencode-auth.json || true
   fi
 fi
-# Connect to the SSH agent forwarded from the host.
-socat UNIX-LISTEN:/tmp/ssh-agent.sock,fork,unlink-early,mode=600 VSOCK-CONNECT:2:3552 &
-export SSH_AUTH_SOCK=/tmp/ssh-agent.sock
+# Connect to the SSH agent forwarded from the host when configured.
+if [ "${SANDY_SSH_AUTH:-}" = "1" ]; then
+  socat UNIX-LISTEN:/tmp/ssh-agent.sock,fork,unlink-early,mode=600 VSOCK-CONNECT:2:3552 &
+  export SSH_AUTH_SOCK=/tmp/ssh-agent.sock
+fi
 exec opencode`
 
 func provisionScript(agent Agent) string {

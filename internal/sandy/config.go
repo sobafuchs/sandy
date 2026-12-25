@@ -55,6 +55,7 @@ func (v VMConfig) RestoreSpec() RestoreSpec {
 	}
 	var vsock []VsockSpec
 	if v.SSHAgentSocket != "" {
+		env["SANDY_SSH_AUTH"] = "1"
 		vsock = append(vsock, VsockSpec{HostSocket: v.SSHAgentSocket, Port: 3552})
 	}
 

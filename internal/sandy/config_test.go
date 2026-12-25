@@ -29,7 +29,7 @@ func TestRestoreSpecClaude(t *testing.T) {
 	if len(spec.Vsock) != 1 || spec.Vsock[0] != (VsockSpec{HostSocket: "/home/u/.ssh/sandbox-agent.sock", Port: 3552}) {
 		t.Fatalf("vsock = %+v", spec.Vsock)
 	}
-	if spec.Env["PLANNOTATOR_PORT"] != "19432" || spec.Env["IS_SANDBOX"] != "1" {
+	if spec.Env["PLANNOTATOR_PORT"] != "19432" || spec.Env["IS_SANDBOX"] != "1" || spec.Env["SANDY_SSH_AUTH"] != "1" {
 		t.Fatalf("env = %+v", spec.Env)
 	}
 	if _, ok := spec.Env["GOPRIVATE"]; ok {
