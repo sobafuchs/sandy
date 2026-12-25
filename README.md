@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/sobafuchs/sandy/actions/workflows/release.yaml"><img src="https://github.com/sobafuchs/sandy/actions/workflows/release.yaml/badge.svg" alt="Release workflow"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
 </p>
 
