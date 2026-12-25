@@ -30,6 +30,22 @@ func main() {
 		fmt.Println(sandy.Usage)
 		return
 	}
+	if errors.Is(err, sandy.ErrClean) {
+		host := osHost{}
+		// Clean must work without a runtime: an engine that cannot be
+		// built (or resolves no runtime) still cleans stale claims.
+		var engine sandy.Engine
+		if sdkEngine, engineErr := newSDKEngine(host); engineErr == nil {
+			engine = sdkEngine
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		defer stop()
+		if cleanErr := sandy.Clean(ctx, host, engine); cleanErr != nil {
+			fmt.Fprintln(os.Stderr, "error:", cleanErr)
+			os.Exit(1)
+		}
+		return
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		fmt.Fprintln(os.Stderr, sandy.Usage)

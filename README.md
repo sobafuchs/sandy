@@ -27,9 +27,12 @@ configuration and may not be the right tool for you if you have special use case
 sandy opencode .
 sandy claude .
 sandy opencode -v ../other:/workspace/other .
+sandy clean
 sandy version
 sandy help
 ```
+
+`sandy clean` removes stale slot/port/bridge claims from killed runs and leftover build/provision/verify sandboxes. It never deletes agent config/auth volumes or the `agent-base` snapshot, and it does not install the microsandbox runtime if absent (sandboxes are then skipped). For a full reset, delete `~/.cache/sandy`.
 
 The CLI uses the microsandbox Go SDK (`github.com/superradcompany/microsandbox/sdk/go`). The built-in Plannotator browser-preview plugin is disabled by default; enable it in `$XDG_CONFIG_HOME/sandy/config.toml` (or `~/.config/sandy/config.toml`) with `[plugins.plannotator] enabled = true`. When enabled on headless Linux, Plannotator URLs are printed as `Plannotator: <url>`; `$BROWSER` is honored when set.
 

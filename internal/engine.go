@@ -55,6 +55,15 @@ type Engine interface {
 	LaunchSandbox(ctx context.Context, group, name string, spec RestoreSpec, networkYAML []byte, restrictedFile string) (Sandbox, error)
 	SnapshotExists(ctx context.Context, group string) (bool, error)
 	RemoveSnapshotGroup(ctx context.Context, group string) error
+
+	// RuntimeInstalled reports whether a microsandbox runtime already
+	// resolves, without installing one. ListSandboxNames returns the
+	// persisted sandboxes in sandy's isolated runtime home.
+	// RemoveSandbox force-stops and removes one sandbox by name; it
+	// must not touch named volumes or snapshots.
+	RuntimeInstalled() bool
+	ListSandboxNames(ctx context.Context) ([]string, error)
+	RemoveSandbox(ctx context.Context, name string) error
 }
 
 // Sandbox is one running VM.

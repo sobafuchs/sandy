@@ -349,6 +349,65 @@ func (e *sdkEngine) RemoveSnapshotGroup(ctx context.Context, group string) error
 	return err
 }
 
+// RuntimeInstalled resolves an existing runtime pair without installing
+// one, so `sandy clean` never downloads microsandbox.
+func (e *sdkEngine) RuntimeInstalled() bool {
+	return m.IsRuntimeInstalled(e.runtimeConfig())
+}
+
+func (e *sdkEngine) ListSandboxNames(ctx context.Context) ([]string, error) {
+	local, err := e.localContext()
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	var cursor *string
+	for {
+		opts := []m.SandboxListOption{m.WithListLimit(100)}
+		if cursor != nil {
+			opts = append(opts, m.WithListCursor(*cursor))
+		}
+		page, err := local.Sandboxes().List(ctx, opts...)
+		if err != nil {
+			return nil, err
+		}
+		for _, sb := range page.Sandboxes {
+			names = append(names, sb.Name())
+			_ = sb.Close()
+		}
+		if page.NextCursor == nil {
+			return names, nil
+		}
+		if cursor != nil && *page.NextCursor == *cursor {
+			return names, nil
+		}
+		cursor = page.NextCursor
+	}
+}
+
+// RemoveSandbox force-destroys a leftover sandbox. Destroy stops a
+// running VM and removes its persisted state; for an already-stopped
+// sandbox it falls back to the SDK's persisted-state removal. Named
+// volumes and snapshots are untouched either way.
+func (e *sdkEngine) RemoveSandbox(ctx context.Context, name string) error {
+	local, err := e.localContext()
+	if err != nil {
+		return err
+	}
+	if sb, getErr := local.Sandboxes().Get(ctx, name); getErr == nil {
+		destroyCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		destroyErr := sb.Destroy(destroyCtx, m.WithDestroyForce())
+		cancel()
+		_ = sb.Close()
+		if destroyErr == nil {
+			return nil
+		}
+	} else if m.IsKind(getErr, m.ErrSandboxNotFound) {
+		return nil
+	}
+	return local.Sandboxes().Remove(ctx, name)
+}
+
 func toSDKNetwork(network sandy.NetworkConfig, includeStrict bool) *m.NetworkConfig {
 	config := &m.NetworkConfig{
 		DefaultEgress:  m.PolicyAction(network.DefaultEgress),
