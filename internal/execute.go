@@ -78,35 +78,37 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		return err
 	}
 
-	var cleanups []func(Host)
-	defer func() {
-		for _, cleanup := range cleanups {
-			cleanup(host)
-		}
-	}()
+	allocator := NewAllocator(host, cacheDir)
+	defer allocator.ReleaseAll()
+	slotClaim, err := allocator.ClaimSlot(SlotRequest{
+		Ports: func(slot int) []int {
+			if cfg.Agent == AgentOpencode {
+				return []int{opencodeHostStart + slot - 1}
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		return err
+	}
+
 	pluginEnv := map[string]string{}
 	pluginMounts := map[string]MountSpec{}
 	var pluginPorts []PortSpec
 	var pluginFiles []GuestFile
 	var launches []LaunchContribution
-	slot := 1
 	for _, plugin := range plugins.All() {
 		launch, launchErr := plugin.Launch(LaunchContext{
 			Host:       host,
 			Agent:      cfg.Agent,
 			ProjectDir: projectDir,
 			CacheDir:   cacheDir,
+			Allocator:  allocator,
 		})
-		if launch.Cleanup != nil {
-			cleanups = append(cleanups, launch.Cleanup)
-		}
 		if launchErr != nil {
 			return launchErr
 		}
 		launches = append(launches, launch)
-		if launch.Slot > 0 {
-			slot = launch.Slot
-		}
 		for key, value := range launch.Env {
 			pluginEnv[key] = value
 		}
@@ -124,11 +126,11 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 
 	opencodeHostPort := 0
 	if cfg.Agent == AgentOpencode {
-		opencodeHostPort = opencodeHostStart + slot - 1
+		opencodeHostPort = opencodeHostStart + slotClaim.Slot - 1
 		host.Printf("OpenCode: http://localhost:%d\n", opencodeHostPort)
 	}
 
-	vmName := NameVM(projectDir, slot)
+	vmName := NameVM(projectDir, slotClaim.Slot)
 	vm := VMConfig{
 		Agent:          cfg.Agent,
 		VMName:         vmName,

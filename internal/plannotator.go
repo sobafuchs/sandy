@@ -3,13 +3,7 @@ package sandy
 import (
 	"context"
 	_ "embed"
-	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
-	"strings"
-	"time"
 )
 
 //go:embed assets/plugins/plannotator/presenter.sh
@@ -58,16 +52,14 @@ func (plannotatorPlugin) Provision(agent Agent, _ string) (ProvisionContribution
 }
 
 func (plannotatorPlugin) Launch(ctx LaunchContext) (LaunchContribution, error) {
-	bridgeRoot := filepath.Join(ctx.CacheDir, plannotatorBridgeRoot)
-	opencodeGuestPort := 0
-	if ctx.Agent == AgentOpencode {
-		opencodeGuestPort = OpencodeGuestPort
-	}
-	claim, err := claimPlannotatorPort(ctx.Host, bridgeRoot, opencodeGuestPort)
+	claim, err := ctx.Allocator.ClaimPort(PortRequest{
+		Start:      plannotatorPortStart,
+		End:        plannotatorPortMax,
+		BridgeRoot: plannotatorBridgeRoot,
+	})
 	if err != nil {
 		return LaunchContribution{}, err
 	}
-	slot := claim.Port - plannotatorPortStart + 1
 	return LaunchContribution{
 		Env: map[string]string{
 			"PLANNOTATOR_DATA_DIR": "/root/.local/share/plannotator",
@@ -81,12 +73,8 @@ func (plannotatorPlugin) Launch(ctx LaunchContext) (LaunchContribution, error) {
 		},
 		Ports: []PortSpec{{HostPort: claim.Port, GuestPort: claim.Port}},
 		Files: []GuestFile{plannotatorPresenterFile()},
-		Slot:  slot,
 		Watch: func(ctx context.Context, host Host) {
 			watchBridge(ctx, host, plannotatorTitle, claim.BridgeDir)
-		},
-		Cleanup: func(host Host) {
-			claim.Cleanup(host)
 		},
 	}, nil
 }
@@ -96,67 +84,6 @@ func plannotatorPresenterFile() GuestFile {
 		Path: "/etc/plannotator-presenter.sh",
 		Data: plannotatorPresenter,
 	}
-}
-
-type plannotatorClaim struct {
-	Port       int
-	BridgeRoot string
-	BridgeDir  string
-	PIDFile    string
-}
-
-// claimPlannotatorPort picks the first free port in 19432..19531 and creates
-// its bridge folder.
-func claimPlannotatorPort(host Host, bridgeRoot string, opencodeGuestPort int) (*plannotatorClaim, error) {
-	if err := host.MkdirAll(bridgeRoot, 0o755); err != nil {
-		return nil, err
-	}
-
-	pid := os.Getpid()
-	tmp := filepath.Join(bridgeRoot, fmt.Sprintf(".claim.%d", pid))
-	if err := host.WriteFile(tmp, []byte(strconv.Itoa(pid)+"\n"), 0o644); err != nil {
-		return nil, err
-	}
-	defer func() { _ = host.RemoveAll(tmp) }()
-
-	for port := plannotatorPortStart; port <= plannotatorPortMax; port++ {
-		claimFile := filepath.Join(bridgeRoot, fmt.Sprintf("%d.pid", port))
-		if data, err := host.ReadFile(claimFile); err == nil {
-			if oldPID, convErr := strconv.Atoi(strings.TrimSpace(string(data))); convErr == nil && !host.ProcessAlive(oldPID) {
-				_ = host.RemoveAll(claimFile)
-			}
-		}
-		if err := host.Link(tmp, claimFile); err != nil {
-			continue
-		}
-		host.Sleep(300 * time.Millisecond)
-		data, err := host.ReadFile(claimFile)
-		if err != nil || strings.TrimSpace(string(data)) != strconv.Itoa(pid) {
-			continue
-		}
-		opencodePort := opencodeHostStart + port - plannotatorPortStart
-		if !host.PortInUse(port) && (opencodeGuestPort == 0 || !host.PortInUse(opencodePort)) {
-			bridgeDir := filepath.Join(bridgeRoot, strconv.Itoa(port))
-			_ = host.RemoveAll(bridgeDir)
-			if err := host.MkdirAll(bridgeDir, 0o755); err != nil {
-				return nil, err
-			}
-			return &plannotatorClaim{
-				Port:       port,
-				BridgeRoot: bridgeRoot,
-				BridgeDir:  bridgeDir,
-				PIDFile:    claimFile,
-			}, nil
-		}
-		_ = host.RemoveAll(claimFile)
-	}
-	return nil, errors.New("no free port between 19432 and 19531")
-}
-
-// Cleanup removes the bridge folder and releases the port claim.
-func (c *plannotatorClaim) Cleanup(host Host) {
-	_ = host.RemoveAll(c.BridgeDir)
-	_ = host.RemoveAll(c.PIDFile)
 }
 
 const plannotatorBaseScript = `
