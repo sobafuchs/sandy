@@ -17,7 +17,7 @@ sandy opencode -v ../other:/workspace/other .
 sandy help
 ```
 
-The CLI uses the microsandbox Go SDK (`github.com/superradcompany/microsandbox/sdk/go`).
+The CLI uses the microsandbox Go SDK (`github.com/superradcompany/microsandbox/sdk/go`). On headless Linux, Plannotator URLs are printed as `Plannotator: <url>`; `$BROWSER` is honored when set.
 
 ## Building
 

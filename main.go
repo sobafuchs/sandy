@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -200,19 +201,54 @@ func (osHost) ProcessAlive(pid int) bool {
 }
 
 func (osHost) OpenURL(url string) {
-	var opener string
-	if _, err := exec.LookPath("open"); err == nil {
-		opener = "open"
-	} else if _, err := exec.LookPath("xdg-open"); err == nil {
-		opener = "xdg-open"
-	}
-	if opener == "" {
+	cmd := browserCommand(url)
+	if cmd == nil {
+		fmt.Printf("Plannotator: %s\n", url)
 		return
 	}
-	cmd := exec.Command(opener, url)
-	if err := cmd.Start(); err == nil {
-		go func() { _ = cmd.Wait() }()
+	if err := cmd.Start(); err != nil {
+		fmt.Printf("Plannotator: %s\n", url)
+		return
 	}
+	go func() {
+		if err := cmd.Wait(); err != nil {
+			fmt.Printf("Plannotator: %s\n", url)
+		}
+	}()
+}
+
+func browserCommand(url string) *exec.Cmd {
+	if browser := strings.TrimSpace(os.Getenv("BROWSER")); browser != "" {
+		for _, candidate := range strings.Split(browser, ":") {
+			candidate = strings.TrimSpace(candidate)
+			if candidate == "" {
+				continue
+			}
+			parts := strings.Fields(candidate)
+			if len(parts) == 0 {
+				continue
+			}
+			path, err := exec.LookPath(parts[0])
+			if err != nil {
+				continue
+			}
+			args := append(parts[1:], url)
+			return exec.Command(path, args...)
+		}
+	}
+	if runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+		return nil
+	}
+	openers := []string{"xdg-open", "open"}
+	if runtime.GOOS == "darwin" {
+		openers = []string{"open", "xdg-open"}
+	}
+	for _, opener := range openers {
+		if path, err := exec.LookPath(opener); err == nil {
+			return exec.Command(path, url)
+		}
+	}
+	return nil
 }
 
 func (osHost) Sleep(d time.Duration) { time.Sleep(d) }
