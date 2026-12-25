@@ -35,9 +35,14 @@ func main() {
 	if runtime.GOOS == "darwin" && os.Getenv("_SANDY_SANDBOXED") != "1" {
 		err = runSandboxed(host, cfg)
 	} else {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-		defer stop()
-		err = sandy.Execute(ctx, cfg, host, &sdkEngine{})
+		engine, engineErr := newSDKEngine(host)
+		if engineErr != nil {
+			err = engineErr
+		} else {
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+			defer stop()
+			err = sandy.Execute(ctx, cfg, host, engine)
+		}
 	}
 
 	if err != nil {

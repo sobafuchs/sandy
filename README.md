@@ -38,7 +38,7 @@ The CLI uses the microsandbox Go SDK (`github.com/superradcompany/microsandbox/s
 
 ## Configuration
 
-Configuration lives in `$XDG_CONFIG_HOME/sandy/config.toml` (or `~/.config/sandy/config.toml`). If the file is absent, built-in defaults are used. Runtime cache state lives in `$XDG_CACHE_HOME/microsandbox` (or `~/.cache/microsandbox`).
+Configuration lives in `$XDG_CONFIG_HOME/sandy/config.toml` (or `~/.config/sandy/config.toml`). If the file is absent, built-in defaults are used. Runtime state and caches stay inside sandy's own cache directory at `$XDG_CACHE_HOME/sandy` (or `~/.cache/sandy`).
 
 ```toml
 [agents]
@@ -72,7 +72,7 @@ allow = [
 ]
 ```
 
-`agents.enabled` controls which agent CLIs are installed in and allowed to launch from the base snapshot; it replaces the default list and defaults to both agents. `resources.cpus` and `resources.memory` control the CPU/RAM allocation for the base build, provisioning, verification, and launch VMs (defaults: 2 CPUs and 4G). `tools` controls the mise/npm version ranges installed into the base snapshot; defaults use compatible major/minor ranges rather than exact patch releases, and you can pin an exact version if needed. When `[tools]` is present it replaces the entire default table, so all entries are required. `base.image` controls the image used to build the shared `agent-base` snapshot; it defaults to `jdxcode/mise:2026.12.16-debian`. `git.config` is optional and points to a host file copied to `/etc/gitconfig` inside each sandbox. Network entries use the microsandbox format: `"host"`, `"*.host"` (includes the host itself), or `"host:tcp:port"`. Entries in `network.allow` are merged with the built-in defaults (duplicates are dropped).
+`agents.enabled` controls which agent CLIs are installed in and allowed to launch from the base snapshot; it replaces the default list and defaults to both agents. `resources.cpus` and `resources.memory` control the CPU/RAM allocation for the base build, provisioning, verification, and launch VMs (defaults: 2 CPUs and 4G). `tools` controls the mise/npm version ranges installed into the base snapshot; defaults use compatible major/minor ranges rather than exact patch releases, and you can pin an exact version if needed. When `[tools]` is present it replaces the entire default table, so all entries are required. `base.image` controls the image used to build the shared `agent-base` snapshot; it defaults to `jdxcode/mise:2026.12.16-debian`. `git.config` is optional and points to a host file copied to `/etc/gitconfig` inside each sandbox. Network entries use `"host"`, `"*.host"` (includes the host itself), or `"host:tcp:port"`. Entries in `network.allow` are merged with the built-in defaults (duplicates are dropped).
 
 SSH keys are not forwarded by default. To forward keys from the host, add:
 

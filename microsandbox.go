@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	m "github.com/superradcompany/microsandbox/sdk/go"
@@ -16,11 +18,76 @@ import (
 )
 
 type sdkEngine struct {
-	msbPath string
+	home       string
+	configPath string
+	msbPath    string
+}
+
+// newSDKEngine wraps the microsandbox SDK and confines all of its runtime,
+// cache, and config state to sandy's own directories.
+func newSDKEngine(host sandy.Host) (*sdkEngine, error) {
+	home, err := sandy.RuntimeDir(host)
+	if err != nil {
+		return nil, err
+	}
+	if err := host.MkdirAll(home, 0o700); err != nil {
+		return nil, err
+	}
+	configPath := filepath.Join(home, "config.json")
+	if err := configureMicrosandboxEnv(home, configPath); err != nil {
+		return nil, err
+	}
+	return &sdkEngine{home: home, configPath: configPath}, nil
+}
+
+func configureMicrosandboxEnv(home, configPath string) error {
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, "MSB_") {
+			if err := os.Unsetenv(key); err != nil {
+				return err
+			}
+		}
+	}
+	if err := os.Setenv("MSB_HOME", home); err != nil {
+		return err
+	}
+	return os.Setenv("MSB_CONFIG_PATH", configPath)
+}
+
+func cleanMicrosandboxEnv() []string {
+	env := os.Environ()
+	cleaned := make([]string, 0, len(env)+2)
+	for _, entry := range env {
+		key, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, "MSB_") {
+			continue
+		}
+		cleaned = append(cleaned, entry)
+	}
+	return cleaned
+}
+
+func (e *sdkEngine) runtimeConfig() m.RuntimeConfig {
+	return m.RuntimeConfig{Home: e.home}
+}
+
+func (e *sdkEngine) localOptions() m.LocalOptions {
+	return m.LocalOptions{Home: e.home, ConfigPath: e.configPath}
+}
+
+func (e *sdkEngine) localContext() (*m.LocalContext, error) {
+	return m.NewLocalContext(e.localOptions())
+}
+
+func (e *sdkEngine) commandEnv() []string {
+	env := cleanMicrosandboxEnv()
+	env = append(env, "MSB_HOME="+e.home, "MSB_CONFIG_PATH="+e.configPath)
+	return env
 }
 
 func (e *sdkEngine) EnsureRuntime(ctx context.Context) error {
-	resolved, err := m.EnsureRuntime(ctx, m.RuntimeConfig{}, m.InstallOptions{})
+	resolved, err := m.EnsureRuntime(ctx, e.runtimeConfig(), m.InstallOptions{})
 	if err != nil {
 		return err
 	}
@@ -28,7 +95,7 @@ func (e *sdkEngine) EnsureRuntime(ctx context.Context) error {
 	return nil
 }
 
-func (sdkEngine) CreateSandbox(ctx context.Context, name string, spec sandy.SandboxSpec) (sandy.Sandbox, error) {
+func (e *sdkEngine) CreateSandbox(ctx context.Context, name string, spec sandy.SandboxSpec) (sandy.Sandbox, error) {
 	opts := []m.SandboxOption{m.WithImage(spec.Image)}
 	if spec.CPUs > 0 {
 		opts = append(opts, m.WithCPUs(uint8(spec.CPUs)))
@@ -48,15 +115,19 @@ func (sdkEngine) CreateSandbox(ctx context.Context, name string, spec sandy.Sand
 	if spec.Replace {
 		opts = append(opts, m.WithReplace())
 	}
-	sb, err := m.CreateSandbox(ctx, name, opts...)
+	local, err := e.localContext()
+	if err != nil {
+		return nil, err
+	}
+	sb, err := local.Sandboxes().Create(ctx, name, opts...)
 	if err != nil {
 		return nil, err
 	}
 	return &sdkSandbox{sb: sb}, nil
 }
 
-func (sdkEngine) SpawnSandbox(ctx context.Context, groupName, name string, spec sandy.RestoreSpec) (sandy.Sandbox, error) {
-	local, err := m.NewLocalContext(m.LocalOptions{})
+func (e *sdkEngine) SpawnSandbox(ctx context.Context, groupName, name string, spec sandy.RestoreSpec) (sandy.Sandbox, error) {
+	local, err := e.localContext()
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +204,7 @@ func (sdkEngine) SpawnSandbox(ctx context.Context, groupName, name string, spec 
 // disable strict hostname enforcement.
 func (e *sdkEngine) LaunchSandbox(ctx context.Context, group, name string, spec sandy.RestoreSpec, networkYAML []byte, restrictedFile string) (sandy.Sandbox, error) {
 	if e.msbPath == "" {
-		resolved, err := m.ResolveRuntime(m.RuntimeConfig{})
+		resolved, err := m.ResolveRuntime(e.runtimeConfig())
 		if err != nil {
 			return nil, err
 		}
@@ -204,6 +275,7 @@ func (e *sdkEngine) LaunchSandbox(ctx context.Context, group, name string, spec 
 	args = append(args, "--file", networkPath)
 
 	cmd := exec.CommandContext(ctx, e.msbPath, args...)
+	cmd.Env = e.commandEnv()
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -211,7 +283,7 @@ func (e *sdkEngine) LaunchSandbox(ctx context.Context, group, name string, spec 
 		return nil, err
 	}
 
-	local, err := m.NewLocalContext(m.LocalOptions{})
+	local, err := e.localContext()
 	if err != nil {
 		e.removeCLI(ctx, name)
 		return nil, err
@@ -226,12 +298,14 @@ func (e *sdkEngine) LaunchSandbox(ctx context.Context, group, name string, spec 
 
 func (e *sdkEngine) removeCLI(ctx context.Context, name string) {
 	if e.msbPath != "" {
-		_ = exec.CommandContext(ctx, e.msbPath, "rm", "--force", name).Run()
+		cmd := exec.CommandContext(ctx, e.msbPath, "rm", "--force", name)
+		cmd.Env = e.commandEnv()
+		_ = cmd.Run()
 	}
 }
 
-func (sdkEngine) SnapshotExists(ctx context.Context, group string) (bool, error) {
-	local, err := m.NewLocalContext(m.LocalOptions{})
+func (e *sdkEngine) SnapshotExists(ctx context.Context, group string) (bool, error) {
+	local, err := e.localContext()
 	if err != nil {
 		return false, err
 	}
@@ -245,8 +319,8 @@ func (sdkEngine) SnapshotExists(ctx context.Context, group string) (bool, error)
 	return true, nil
 }
 
-func (sdkEngine) RemoveSnapshotGroup(ctx context.Context, group string) error {
-	local, err := m.NewLocalContext(m.LocalOptions{})
+func (e *sdkEngine) RemoveSnapshotGroup(ctx context.Context, group string) error {
+	local, err := e.localContext()
 	if err != nil {
 		return err
 	}
