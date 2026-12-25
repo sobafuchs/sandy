@@ -45,7 +45,8 @@ The three calls correspond to three different times in sandy's lifecycle, with d
 | `launch` | While preparing each sandbox launch | One launched sandbox/session | `env`, `mounts`, `ports`, `files` | Per-session env vars, extra mounts, launch-time files, and fixed port bindings. |
 
 - **`base`** files are written before the `base` script runs, and `tools` are verified with `command -v` afterward. `env` is available to the base script. Changes to any `base` contribution invalidate the base fingerprint and trigger a snapshot rebuild.
-- **`provision`** runs with the agent's persistent config/data volumes mounted. Its `env`, `mounts`, and `files` are available to the `provision` script; anything the script writes into a persistent volume survives future launches. Provisioning runs before launch and takes the selected `agent` as input.
+- **`provision`** runs with the agent's persistent config/data volumes mounted. Its `env`, `mounts`, and `files` are available to the `provision` script; anything the script writes into a persistent volume survives future launches. Provisioning runs before launch and takes the selected `agent` as input. The project directory is deliberately not mounted in the provisioning VM.
+- **`provision` must be idempotent setup.** sandy fingerprints everything that determines what provisioning writes — the agent, the provision script, files (including contents), env, mounts, and the `agent-base` fingerprint — and stores it host-side (`provision-<agent>.sha256` in the cache dir) after a successful provision. When the fingerprint is unchanged, the provisioning VM is skipped entirely on later launches; when any input changes (including a base rebuild), provisioning runs again. Do not put per-launch or per-session work in `provision`: it may not run at all. Per-launch contributions belong in `launch`.
 - **`launch`** outputs are applied to the actual sandbox that runs the agent: `env` and `mounts` are added to the launch spec, and `files` are copied into the guest before the agent starts. `launch` has no `script` field; put setup commands in `base` or `provision`, or ship a file that the agent/session uses. External `launch` also cannot register host watch hooks.
 
 ### Context on stdin
@@ -106,6 +107,7 @@ Notes:
 - Unknown JSON fields are rejected to catch protocol mistakes.
 - The process must exit `0`. Stderr diagnostics are forwarded to sandy's stderr. Non-zero exit, malformed JSON, or trailing data produce clear errors.
 - Base contributions participate in the `agent-base` fingerprint, including plugin name, env, script, files (paths and bytes), and tools. External `base` output should therefore be deterministic; changing it rebuilds the snapshot.
+- Provision contributions participate in the per-agent provision fingerprint (agent, script, files including contents, env, mounts, and the base fingerprint), stored host-side after a successful provision. External `provision` output should therefore be deterministic idempotent setup; changing it re-runs provisioning, and unchanged inputs skip the provisioning VM entirely.
 
 ### Minimal example
 

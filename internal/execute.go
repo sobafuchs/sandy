@@ -38,14 +38,15 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		return err
 	}
 
-	if err := EnsureAgentBase(ctx, host, engine, settings.Base.Image, settings.Agents.Enabled, settings.Tools, settings.Resources, assetsDir, plugins); err != nil {
+	baseFingerprint, err := EnsureAgentBase(ctx, host, engine, settings.Base.Image, settings.Agents.Enabled, settings.Tools, settings.Resources, assetsDir, plugins)
+	if err != nil {
 		return err
 	}
 	gitConfig, err := loadGitConfig(host, settings.Git.Config)
 	if err != nil {
 		return err
 	}
-	if err := ProvisionAgent(ctx, host, engine, cfg.Agent, assetsDir, gitConfig, settings.Resources, plugins); err != nil {
+	if err := ProvisionAgent(ctx, host, engine, cfg.Agent, assetsDir, gitConfig, settings.Resources, plugins, baseFingerprint); err != nil {
 		return err
 	}
 

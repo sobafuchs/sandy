@@ -79,12 +79,13 @@ func (s *contributionTestSandbox) Destroy(context.Context) error { return nil }
 func (s *contributionTestSandbox) Close() error                  { return nil }
 
 type contributionTestEngine struct {
-	created       []SandboxSpec
-	createdNames  []string
-	spawned       []RestoreSpec
-	launched      []RestoreSpec
-	removedGroups []string
-	sandboxes     []*contributionTestSandbox
+	created        []SandboxSpec
+	createdNames   []string
+	spawned        []RestoreSpec
+	launched       []RestoreSpec
+	removedGroups  []string
+	sandboxes      []*contributionTestSandbox
+	snapshotExists bool
 }
 
 func (e *contributionTestEngine) EnsureRuntime(context.Context) error { return nil }
@@ -112,7 +113,7 @@ func (e *contributionTestEngine) LaunchSandbox(_ context.Context, _, _ string, s
 }
 
 func (e *contributionTestEngine) SnapshotExists(context.Context, string) (bool, error) {
-	return false, nil
+	return e.snapshotExists, nil
 }
 
 func (e *contributionTestEngine) RemoveSnapshotGroup(_ context.Context, group string) error {
@@ -295,7 +296,7 @@ func TestEnsureAgentBaseConsumesPluginBaseContribution(t *testing.T) {
 	engine := &contributionTestEngine{}
 	plugin := baseTestPlugin()
 
-	err := EnsureAgentBase(
+	fingerprint, err := EnsureAgentBase(
 		context.Background(),
 		host,
 		engine,
@@ -308,6 +309,9 @@ func TestEnsureAgentBaseConsumesPluginBaseContribution(t *testing.T) {
 	)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if want := fingerprintForPlugins(t, plugin); fingerprint != want {
+		t.Fatalf("returned fingerprint = %q, want %q", fingerprint, want)
 	}
 	if len(engine.created) != 1 || len(engine.sandboxes) != 1 {
 		t.Fatalf("created sandboxes = %d, sandboxes = %d", len(engine.created), len(engine.sandboxes))
@@ -429,6 +433,7 @@ func TestProvisionAgentConsumesPluginProvisionContribution(t *testing.T) {
 		"[user]\n",
 		ResourcesSettings{CPUs: 2, MemoryMiB: 4096},
 		[]Plugin{plugin},
+		"test-base-fingerprint",
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -450,5 +455,167 @@ func TestProvisionAgentConsumesPluginProvisionContribution(t *testing.T) {
 	}
 	if len(sandbox.scripts) != 1 || !strings.Contains(sandbox.scripts[0], "\necho provision demo") {
 		t.Fatalf("provision scripts = %+v", sandbox.scripts)
+	}
+
+	stampPath := filepath.Join("/home/u", ".cache", "sandy", "provision-claude.sha256")
+	plan, err := buildProvisionPlan(AgentClaude, ResourcesSettings{CPUs: 2, MemoryMiB: 4096}, []Plugin{plugin}, "/assets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantStamp := provisionFingerprint(AgentClaude, "test-base-fingerprint", "[user]\n", plan) + "\n"
+	if got := string(host.files[stampPath]); got != wantStamp {
+		t.Fatalf("provision stamp = %q, want %q", got, wantStamp)
+	}
+}
+
+func TestWarmBaseAndProvisionSkipVMs(t *testing.T) {
+	host := newContributionTestHost()
+	engine := &contributionTestEngine{snapshotExists: true}
+	provisionScriptText := "\necho provision demo"
+	plugin := baseTestPlugin()
+	plugin.provision = func(Agent) (ProvisionContribution, error) {
+		return ProvisionContribution{Script: provisionScriptText}, nil
+	}
+	plugins := []Plugin{plugin}
+	resources := ResourcesSettings{CPUs: 2, MemoryMiB: 4096}
+
+	// Cold base build stamps the host file and returns its fingerprint.
+	baseFingerprint, err := EnsureAgentBase(context.Background(), host, engine, defaultAgentBaseImage, []Agent{AgentClaude, AgentOpencode}, baseTestTools(), resources, "/assets", plugins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(engine.created) != 1 {
+		t.Fatalf("cold base: created sandboxes = %d, want 1", len(engine.created))
+	}
+
+	// Warm base: stamp matches and the snapshot exists, so neither a build
+	// nor a verify VM is spawned.
+	got, err := EnsureAgentBase(context.Background(), host, engine, defaultAgentBaseImage, []Agent{AgentClaude, AgentOpencode}, baseTestTools(), resources, "/assets", plugins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != baseFingerprint {
+		t.Fatalf("warm base fingerprint = %q, want %q", got, baseFingerprint)
+	}
+	if len(engine.created) != 1 || len(engine.spawned) != 0 {
+		t.Fatalf("warm base spawned VMs: created = %d, spawned = %d, want no new VMs", len(engine.created), len(engine.spawned))
+	}
+
+	// Cold provision boots one VM; the identical warm provision boots none.
+	if err := ProvisionAgent(context.Background(), host, engine, AgentClaude, "/assets", "", resources, plugins, baseFingerprint); err != nil {
+		t.Fatal(err)
+	}
+	if len(engine.spawned) != 1 {
+		t.Fatalf("cold provision: spawned = %d, want 1", len(engine.spawned))
+	}
+	if err := ProvisionAgent(context.Background(), host, engine, AgentClaude, "/assets", "", resources, plugins, baseFingerprint); err != nil {
+		t.Fatal(err)
+	}
+	if len(engine.spawned) != 1 {
+		t.Fatalf("warm provision spawned a VM: spawned = %d, want still 1", len(engine.spawned))
+	}
+
+	// A changed plugin provision contribution re-provisions.
+	provisionScriptText = "\necho provision changed"
+	if err := ProvisionAgent(context.Background(), host, engine, AgentClaude, "/assets", "", resources, plugins, baseFingerprint); err != nil {
+		t.Fatal(err)
+	}
+	if len(engine.spawned) != 2 {
+		t.Fatalf("changed provision script: spawned = %d, want 2", len(engine.spawned))
+	}
+
+	// A changed agent-base fingerprint also re-provisions, and the new
+	// fingerprint is stamped so the next launch is warm again.
+	if err := ProvisionAgent(context.Background(), host, engine, AgentClaude, "/assets", "", resources, plugins, "rebuilt-base"); err != nil {
+		t.Fatal(err)
+	}
+	if len(engine.spawned) != 3 {
+		t.Fatalf("changed base fingerprint: spawned = %d, want 3", len(engine.spawned))
+	}
+	if err := ProvisionAgent(context.Background(), host, engine, AgentClaude, "/assets", "", resources, plugins, "rebuilt-base"); err != nil {
+		t.Fatal(err)
+	}
+	if len(engine.spawned) != 3 {
+		t.Fatalf("warm provision after base change spawned a VM: spawned = %d, want still 3", len(engine.spawned))
+	}
+}
+
+func TestProvisionFingerprintChangesWithInputs(t *testing.T) {
+	resources := ResourcesSettings{CPUs: 2, MemoryMiB: 4096}
+	pluginWith := func(contribution ProvisionContribution) Plugin {
+		return fakeContributionPlugin{
+			name: "demo",
+			provision: func(Agent) (ProvisionContribution, error) {
+				return contribution, nil
+			},
+		}
+	}
+	baseline := ProvisionContribution{
+		Env:    map[string]string{"DEMO_ENV": "1"},
+		Mounts: map[string]MountSpec{"/root/.demo": {Kind: MountNamed, Source: "demo-data"}},
+		Script: "\necho demo",
+		Files:  []GuestFile{{Path: "/etc/demo.conf", Data: []byte("demo\n")}},
+	}
+	fingerprintFor := func(contribution ProvisionContribution, baseFingerprint, gitConfig string) string {
+		t.Helper()
+		plan, err := buildProvisionPlan(AgentClaude, resources, []Plugin{pluginWith(contribution)}, "/assets")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return provisionFingerprint(AgentClaude, baseFingerprint, gitConfig, plan)
+	}
+
+	want := fingerprintFor(baseline, "base", "[user]\n")
+	if got := fingerprintFor(baseline, "base", "[user]\n"); got != want {
+		t.Fatalf("identical inputs changed the fingerprint: %q != %q", got, want)
+	}
+
+	mutations := map[string]func(*ProvisionContribution){
+		"env value": func(c *ProvisionContribution) { c.Env["DEMO_ENV"] = "2" },
+		"mount": func(c *ProvisionContribution) {
+			c.Mounts["/root/.demo"] = MountSpec{Kind: MountNamed, Source: "other-data"}
+		},
+		"script":    func(c *ProvisionContribution) { c.Script = "\necho changed" },
+		"file path": func(c *ProvisionContribution) { c.Files[0].Path = "/etc/other.conf" },
+		"file data": func(c *ProvisionContribution) { c.Files[0].Data = []byte("changed\n") },
+		"readonly": func(c *ProvisionContribution) {
+			m := c.Mounts["/root/.demo"]
+			m.Readonly = true
+			c.Mounts["/root/.demo"] = m
+		},
+		"mount kind": func(c *ProvisionContribution) {
+			m := c.Mounts["/root/.demo"]
+			m.Kind = MountBind
+			c.Mounts["/root/.demo"] = m
+		},
+	}
+	for name, mutate := range mutations {
+		t.Run(name, func(t *testing.T) {
+			changed := baseline
+			changed.Env = map[string]string{"DEMO_ENV": "1"}
+			changed.Mounts = map[string]MountSpec{"/root/.demo": {Kind: MountNamed, Source: "demo-data"}}
+			changed.Files = []GuestFile{{Path: "/etc/demo.conf", Data: []byte("demo\n")}}
+			mutate(&changed)
+			if got := fingerprintFor(changed, "base", "[user]\n"); got == want {
+				t.Fatalf("fingerprint did not change with %s: %q", name, got)
+			}
+		})
+	}
+
+	if got := fingerprintFor(baseline, "other-base", "[user]\n"); got == want {
+		t.Fatalf("fingerprint did not change with base fingerprint: %q", got)
+	}
+	if got := fingerprintFor(baseline, "base", "[user]\nother\n"); got == want {
+		t.Fatalf("fingerprint did not change with git config: %q", got)
+	}
+
+	// The agent is part of the fingerprint: the plan differs per agent, and
+	// the fingerprint must too even for the same inputs.
+	plan, err := buildProvisionPlan(AgentOpencode, resources, []Plugin{pluginWith(baseline)}, "/assets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := provisionFingerprint(AgentOpencode, "base", "[user]\n", plan); got == want {
+		t.Fatalf("fingerprint did not change with agent: %q", got)
 	}
 }
