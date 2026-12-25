@@ -3,6 +3,7 @@
 
 # Build output
 bin/
+dist/
 /sandy
 *.exe
 *.test
