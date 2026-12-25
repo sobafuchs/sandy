@@ -82,6 +82,7 @@ type contributionTestEngine struct {
 	created       []SandboxSpec
 	createdNames  []string
 	spawned       []RestoreSpec
+	launched      []RestoreSpec
 	removedGroups []string
 	sandboxes     []*contributionTestSandbox
 }
@@ -103,7 +104,8 @@ func (e *contributionTestEngine) SpawnSandbox(_ context.Context, _, _ string, sp
 	return sb, nil
 }
 
-func (e *contributionTestEngine) LaunchSandbox(context.Context, string, string, RestoreSpec, []byte, string) (Sandbox, error) {
+func (e *contributionTestEngine) LaunchSandbox(_ context.Context, _, _ string, spec RestoreSpec, _ []byte, _ string) (Sandbox, error) {
+	e.launched = append(e.launched, spec)
 	sb := &contributionTestSandbox{}
 	e.sandboxes = append(e.sandboxes, sb)
 	return sb, nil

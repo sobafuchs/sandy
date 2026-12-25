@@ -9,12 +9,15 @@ import (
 
 // Execute runs the full sandbox lifecycle for the parsed command.
 func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
-	plugins := BuiltinPlugins()
 	projectDir, err := filepath.Abs(cfg.Dir)
 	if err != nil {
 		return err
 	}
 	settings, err := LoadProjectSettings(host, projectDir)
+	if err != nil {
+		return err
+	}
+	plugins, err := BuiltinPlugins().Enabled(settings.Plugins)
 	if err != nil {
 		return err
 	}
@@ -35,14 +38,14 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		return err
 	}
 
-	if err := EnsureAgentBase(ctx, host, engine, settings.Base.Image, settings.Agents.Enabled, settings.Tools, settings.Resources, assetsDir, plugins.All()); err != nil {
+	if err := EnsureAgentBase(ctx, host, engine, settings.Base.Image, settings.Agents.Enabled, settings.Tools, settings.Resources, assetsDir, plugins); err != nil {
 		return err
 	}
 	gitConfig, err := loadGitConfig(host, settings.Git.Config)
 	if err != nil {
 		return err
 	}
-	if err := ProvisionAgent(ctx, host, engine, cfg.Agent, assetsDir, gitConfig, settings.Resources, plugins.All()); err != nil {
+	if err := ProvisionAgent(ctx, host, engine, cfg.Agent, assetsDir, gitConfig, settings.Resources, plugins); err != nil {
 		return err
 	}
 
@@ -97,7 +100,7 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 	var pluginPorts []PortSpec
 	var pluginFiles []GuestFile
 	var launches []LaunchContribution
-	for _, plugin := range plugins.All() {
+	for _, plugin := range plugins {
 		launch, launchErr := plugin.Launch(LaunchContext{
 			Host:       host,
 			Agent:      cfg.Agent,
