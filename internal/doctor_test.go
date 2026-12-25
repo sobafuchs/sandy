@@ -171,6 +171,28 @@ func (e *doctorTestEngine) SnapshotExists(context.Context, string) (bool, error)
 }
 func (e *doctorTestEngine) RemoveSnapshotGroup(context.Context, string) error { return nil }
 
+// Kept for forward compatibility with clean's extended Engine interface.
+func (e *doctorTestEngine) RuntimeInstalled() bool { return false }
+func (e *doctorTestEngine) ListSandboxNames(context.Context) ([]string, error) {
+	return nil, nil
+}
+func (e *doctorTestEngine) RemoveSandbox(context.Context, string) error { return nil }
+
+// ResolveArgs (last-agent support) relies on non-launch commands parsing with
+// an empty Dir so it never consults last-agent history for them.
+func TestParseArgsDoctorLeavesDirEmpty(t *testing.T) {
+	cfg, err := ParseArgs([]string{"doctor"})
+	if err != nil {
+		t.Fatalf("ParseArgs(doctor) err = %v", err)
+	}
+	if !cfg.Doctor {
+		t.Fatal("ParseArgs(doctor) did not set Doctor")
+	}
+	if cfg.Dir != "" || cfg.Agent != "" {
+		t.Fatalf("ParseArgs(doctor) = %+v, want empty Dir and Agent", cfg)
+	}
+}
+
 func TestRunDoctorHealthyDefaultConfig(t *testing.T) {
 	host := newDoctorTestHost()
 	if err := RunDoctor(context.Background(), host, &doctorTestEngine{}); err != nil {
