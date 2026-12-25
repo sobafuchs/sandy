@@ -17,9 +17,8 @@ type Mount struct {
 
 // VMConfig is the input for a sandbox launch.
 type VMConfig struct {
-	Profile string
-	Agent   Agent
-	VMName  string
+	Agent  Agent
+	VMName string
 
 	AssetsDir  string
 	ProjectDir string
@@ -34,11 +33,11 @@ type VMConfig struct {
 
 // RestoreSpec builds the SDK restore request for this VM.
 func (v VMConfig) RestoreSpec() RestoreSpec {
-	env := sandboxEnv(v.Profile, v.Agent)
+	env := sandboxEnv(v.Agent)
 	env["PLANNOTATOR_PORT"] = fmt.Sprintf("%d", v.PlannotatorPort)
 
 	mounts := map[string]MountSpec{}
-	addSandboxMounts(mounts, v.Profile, v.Agent)
+	addSandboxMounts(mounts, v.Agent)
 	if v.Agent == AgentOpencode {
 		mounts["/root/.local/share/opencode"] = MountSpec{Kind: MountNamed, Source: "opencode-data-" + v.VMName}
 		mounts["/root/.local/state/opencode"] = MountSpec{Kind: MountNamed, Source: "opencode-state-" + v.VMName}
@@ -71,7 +70,7 @@ func (v VMConfig) RestoreSpec() RestoreSpec {
 	}
 }
 
-func sandboxEnv(profile string, agent Agent) map[string]string {
+func sandboxEnv(agent Agent) map[string]string {
 	env := map[string]string{
 		"GOPATH":               "/root/go",
 		"NPM_CONFIG_PREFIX":    "/root/.npm-global",
@@ -86,7 +85,7 @@ func sandboxEnv(profile string, agent Agent) map[string]string {
 	return env
 }
 
-func addSandboxMounts(mounts map[string]MountSpec, profile string, agent Agent) {
+func addSandboxMounts(mounts map[string]MountSpec, agent Agent) {
 	mounts["/root/go"] = MountSpec{Kind: MountNamed, Source: "go-path"}
 	mounts["/root/.cache/go-build"] = MountSpec{Kind: MountNamed, Source: "go-cache"}
 	mounts["/root/.local/share/plannotator"] = MountSpec{Kind: MountNamed, Source: "plannotator-data"}
@@ -98,34 +97,6 @@ func addSandboxMounts(mounts map[string]MountSpec, profile string, agent Agent) 
 	mounts["/root/.config/opencode"] = MountSpec{Kind: MountNamed, Source: "opencode-config"}
 	mounts["/root/.cache/opencode"] = MountSpec{Kind: MountNamed, Source: "opencode-cache"}
 	mounts["/root/.npm"] = MountSpec{Kind: MountNamed, Source: "opencode-npm-cache"}
-}
-
-func gitConfigPath(home, profile string) string {
-	name := "gitconfig"
-	if profile == ProfileWork {
-		name = "gitconfig-work"
-	}
-	return filepath.Join(home, ".config", "sandy", name)
-}
-
-// claudeConfigDir uses CLAUDE_CONFIG_DIR when exported, else ~/.claude.
-func claudeConfigDir(host Host) (string, error) {
-	if dir := host.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
-		return dir, nil
-	}
-	home, err := host.HomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, ".claude"), nil
-}
-
-func workMdPath(host Host) (string, error) {
-	dir, err := claudeConfigDir(host)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "CLAUDE.work.md"), nil
 }
 
 // NameVM builds the sandbox name: folder basename plus a slot number.

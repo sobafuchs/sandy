@@ -10,9 +10,12 @@ import (
 
 // Execute runs the full sandbox lifecycle for the parsed command.
 func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
-	profile, err := ResolveProfile(host.Getenv)
+	settings, err := LoadSettings(host)
 	if err != nil {
 		return err
+	}
+	if !settings.AgentEnabled(cfg.Agent) {
+		return fmt.Errorf("agent %s is not enabled in config.toml", cfg.Agent)
 	}
 
 	if err := engine.EnsureRuntime(ctx); err != nil {
@@ -24,15 +27,10 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		return err
 	}
 
-	settings, err := LoadSettings(host)
-	if err != nil {
+	if err := EnsureAgentBase(ctx, host, engine, settings.Base.Image, settings.Agents.Enabled, assetsDir); err != nil {
 		return err
 	}
-
-	if err := EnsureAgentBase(ctx, host, engine, profile, settings.Base.Image, assetsDir); err != nil {
-		return err
-	}
-	if err := ProvisionAgent(ctx, host, engine, profile, cfg.Agent, assetsDir); err != nil {
+	if err := ProvisionAgent(ctx, host, engine, cfg.Agent, assetsDir, settings.Git.Config); err != nil {
 		return err
 	}
 
@@ -96,7 +94,6 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 
 	vmName := NameVM(projectDir, claim.Port-plannotatorPortStart+1)
 	vm := VMConfig{
-		Profile:         profile,
 		Agent:           cfg.Agent,
 		VMName:          vmName,
 		AssetsDir:       assetsDir,
@@ -110,7 +107,7 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 
 	sb, err := engine.LaunchSandbox(
 		ctx,
-		baseName(profile),
+		baseName(),
 		vmName,
 		vm.RestoreSpec(),
 		networkYAML,
@@ -124,7 +121,7 @@ func Execute(ctx context.Context, cfg Config, host Host, engine Engine) error {
 		_ = sb.Close()
 	}()
 
-	if err := copyGuestFiles(ctx, host, sb, profile, cfg.Agent, assetsDir, true); err != nil {
+	if err := copyGuestFiles(ctx, host, sb, cfg.Agent, assetsDir, settings.Git.Config, true); err != nil {
 		return err
 	}
 

@@ -18,11 +18,16 @@ if [ ! -x /mise/shims/psql ]; then
 fi
 mise reshim
 
-if [ "$SANDBOX_PROFILE" = work ]; then
-  npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.357
-else
-  npm install -g --allow-scripts=@opencode/cli @opencode/cli@2.6.7
-fi
+for agent in $SANDY_AGENTS; do
+  case "$agent" in
+    claude)
+      npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.357
+      ;;
+    opencode)
+      npm install -g --allow-scripts=@opencode/cli @opencode/cli@2.6.7
+      ;;
+  esac
+done
 
 apt-get update </dev/null && \
   apt-get install -y --no-install-recommends \
@@ -63,10 +68,6 @@ done
 
 if ! grep -qs "plannotator@plannotator" /root/.claude/plugins/installed_plugins.json; then
   claude plugin install plannotator --marketplace backnotprop/plannotator --yes
-fi
-
-if [ -f /etc/claude-work.md ]; then
-  cp /etc/claude-work.md /root/.claude/CLAUDE.md
 fi
 
 python3 - <<'PY'

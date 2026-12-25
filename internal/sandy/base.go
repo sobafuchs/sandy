@@ -7,48 +7,54 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
 
 const defaultAgentBaseImage = "jdxcode/mise:2026.12.16-debian"
 
-func baseName(profile string) string { return "agent-base-" + profile }
+func baseName() string { return "agent-base" }
 
-func agentCLI(profile string) string {
-	if profile == ProfileWork {
-		return "claude"
+func sortedAgentNames(agents []Agent) []string {
+	names := make([]string, 0, len(agents))
+	for _, agent := range agents {
+		names = append(names, string(agent))
 	}
-	return "opencode"
+	sort.Strings(names)
+	return names
 }
 
-func agentBaseFingerprint(profile, image, presenter string) string {
-	content := profile + "\n" + image + "\n" + agentBaseBootstrap + "\n" + strings.TrimRight(presenter, "\n")
+func agentBaseFingerprint(image string, agents []Agent, presenter string) string {
+	content := image + "\n" + strings.Join(sortedAgentNames(agents), " ") + "\n" + agentBaseBootstrap + "\n" + strings.TrimRight(presenter, "\n")
 	sum := sha256.Sum256([]byte(content))
 	return hex.EncodeToString(sum[:])
 }
 
 // EnsureAgentBase builds the warm snapshot shared by every VM, or reuses it when
 // the fingerprint matches the version recorded in the guest.
-func EnsureAgentBase(ctx context.Context, host Host, engine Engine, profile, image, assetsDir string) error {
+func EnsureAgentBase(ctx context.Context, host Host, engine Engine, image string, agents []Agent, assetsDir string) error {
 	if image == "" {
 		image = defaultAgentBaseImage
+	}
+	if len(agents) == 0 {
+		return errors.New("no agents enabled in config.toml")
 	}
 	presenterData, err := host.ReadFile(filepath.Join(assetsDir, "plannotator-presenter.sh"))
 	if err != nil {
 		return err
 	}
-	fingerprint := agentBaseFingerprint(profile, image, string(presenterData))
+	fingerprint := agentBaseFingerprint(image, agents, string(presenterData))
 
 	home, err := host.HomeDir()
 	if err != nil {
 		return err
 	}
-	stamp := filepath.Join(home, ".cache", "microsandbox", baseName(profile)+".sha256")
+	stamp := filepath.Join(home, ".cache", "microsandbox", baseName()+".sha256")
 
 	if data, err := host.ReadFile(stamp); err == nil && strings.TrimSpace(string(data)) == fingerprint {
-		if exists, existsErr := engine.SnapshotExists(ctx, baseName(profile)); existsErr == nil && exists {
-			if verifyErr := verifyAgentBase(ctx, engine, profile, fingerprint); verifyErr == nil {
+		if exists, existsErr := engine.SnapshotExists(ctx, baseName()); existsErr == nil && exists {
+			if verifyErr := verifyAgentBase(ctx, engine, fingerprint); verifyErr == nil {
 				return nil
 			}
 		}
@@ -59,7 +65,7 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, profile, ima
 		return err
 	}
 
-	_ = engine.RemoveSnapshotGroup(ctx, baseName(profile))
+	_ = engine.RemoveSnapshotGroup(ctx, baseName())
 
 	buildName := "agent-base-build"
 	build, err := engine.CreateSandbox(ctx, buildName, SandboxSpec{
@@ -67,7 +73,7 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, profile, ima
 		CPUs:       2,
 		MemoryMiB:  2048,
 		Restricted: true,
-		Env:        map[string]string{"SANDBOX_PROFILE": profile},
+		Env:        map[string]string{"SANDY_AGENTS": strings.Join(sortedAgentNames(agents), " ")},
 		Network: &NetworkConfig{
 			DefaultEgress:  "allow",
 			DefaultIngress: "allow",
@@ -87,23 +93,24 @@ func EnsureAgentBase(ctx context.Context, host Host, engine Engine, profile, ima
 		return fmt.Errorf("agent-base setup failed: %w", err)
 	}
 
-	verify := fmt.Sprintf("\nprintf '%%s\\n' '%s' > /etc/agent-base-version\nfor tool in node go python3 psql plannotator %s; do\n  command -v $tool >/dev/null || { echo \"error: $tool is missing after agent-base setup\" >&2; exit 1; }\ndone", fingerprint, agentCLI(profile))
+	cliTools := strings.Join(sortedAgentNames(agents), " ")
+	verify := fmt.Sprintf("\nprintf '%%s\\n' '%s' > /etc/agent-base-version\nfor tool in node go python3 psql plannotator %s; do\n  command -v $tool >/dev/null || { echo \"error: $tool is missing after agent-base setup\" >&2; exit 1; }\ndone", fingerprint, cliTools)
 
 	code, err := build.RunScript(ctx, agentBaseBootstrap+verify, func(s string) { host.Printf("%s", s) }, func(s string) { host.PrintfErr("%s", s) })
 	if err != nil || code != 0 {
 		return errors.New("agent-base setup failed")
 	}
 
-	if err := build.Snapshot(ctx, baseName(profile)); err != nil {
+	if err := build.Snapshot(ctx, baseName()); err != nil {
 		return errors.New("failed to create agent-base snapshot")
 	}
 
 	return host.WriteFile(stamp, []byte(fingerprint+"\n"), 0o644)
 }
 
-func verifyAgentBase(ctx context.Context, engine Engine, profile, fingerprint string) error {
+func verifyAgentBase(ctx context.Context, engine Engine, fingerprint string) error {
 	name := fmt.Sprintf("agent-base-verify-%d", time.Now().UnixNano())
-	sb, err := engine.SpawnSandbox(ctx, baseName(profile), name, RestoreSpec{
+	sb, err := engine.SpawnSandbox(ctx, baseName(), name, RestoreSpec{
 		CPUs:       2,
 		MemoryMiB:  2048,
 		Restricted: true,

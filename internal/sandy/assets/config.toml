@@ -1,9 +1,21 @@
 # sandy configuration. This file is optional; built-in defaults are used when absent.
 # Default path: $XDG_CONFIG_HOME/sandy/config.toml or ~/.config/sandy/config.toml
 #
+# Agents sandy is allowed to launch. This list replaces the default; it is not merged.
+[agents]
+enabled = ["claude", "opencode"]
+
 # Base image used to build the shared agent-base snapshot.
 [base]
 image = "jdxcode/mise:2026.12.16-debian"
+
+# Optional git config written to /etc/gitconfig in every sandbox.
+# [git]
+# config = """
+# [user]
+#   name = Your Name
+#   email = you@example.com
+# """
 
 # Optional SSH keys forwarded into the sandbox. No keys are forwarded by default.
 # [ssh]

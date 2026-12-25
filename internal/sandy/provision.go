@@ -8,14 +8,14 @@ import (
 )
 
 // ProvisionAgent installs the agent's plugins and config into its named volumes.
-func ProvisionAgent(ctx context.Context, host Host, engine Engine, profile string, agent Agent, assetsDir string) error {
-	spec, err := provisionRestoreSpec(profile, agent)
+func ProvisionAgent(ctx context.Context, host Host, engine Engine, agent Agent, assetsDir, gitConfig string) error {
+	spec, err := provisionRestoreSpec(agent)
 	if err != nil {
 		return err
 	}
 
 	name := fmt.Sprintf("sandy-provision-%d", time.Now().UnixNano())
-	sb, err := engine.SpawnSandbox(ctx, baseName(profile), name, spec)
+	sb, err := engine.SpawnSandbox(ctx, baseName(), name, spec)
 	if err != nil {
 		return fmt.Errorf("%s setup failed, rerun this command: %w", agentTitle(agent), err)
 	}
@@ -24,7 +24,7 @@ func ProvisionAgent(ctx context.Context, host Host, engine Engine, profile strin
 		_ = sb.Close()
 	}()
 
-	if err := copyGuestFiles(ctx, host, sb, profile, agent, assetsDir, false); err != nil {
+	if err := copyGuestFiles(ctx, host, sb, agent, assetsDir, gitConfig, false); err != nil {
 		return fmt.Errorf("%s setup failed, rerun this command: %w", agentTitle(agent), err)
 	}
 
@@ -43,19 +43,19 @@ func agentTitle(agent Agent) string {
 	return "OpenCode"
 }
 
-func provisionRestoreSpec(profile string, agent Agent) (RestoreSpec, error) {
+func provisionRestoreSpec(agent Agent) (RestoreSpec, error) {
 	spec := RestoreSpec{
 		CPUs:       2,
 		MemoryMiB:  2048,
 		Restricted: true,
 		Mounts:     map[string]MountSpec{},
-		Env:        sandboxEnv(profile, agent),
+		Env:        sandboxEnv(agent),
 	}
-	addSandboxMounts(spec.Mounts, profile, agent)
+	addSandboxMounts(spec.Mounts, agent)
 	return spec, nil
 }
 
-func copyGuestFiles(ctx context.Context, host Host, sb Sandbox, profile string, agent Agent, assetsDir string, includeAuth bool) error {
+func copyGuestFiles(ctx context.Context, host Host, sb Sandbox, agent Agent, assetsDir, gitConfig string, includeAuth bool) error {
 	presenterData, err := host.ReadFile(filepath.Join(assetsDir, "plannotator-presenter.sh"))
 	if err != nil {
 		return err
@@ -68,26 +68,9 @@ func copyGuestFiles(ctx context.Context, host Host, sb Sandbox, profile string, 
 	if err != nil {
 		return err
 	}
-	if info, statErr := host.Stat(gitConfigPath(home, profile)); statErr == nil && !info.IsDir() {
-		data, readErr := host.ReadFile(gitConfigPath(home, profile))
-		if readErr != nil {
-			return readErr
-		}
-		if err := sb.WriteFile(ctx, "/etc/gitconfig", data); err != nil {
+	if gitConfig != "" {
+		if err := sb.WriteFile(ctx, "/etc/gitconfig", []byte(gitConfig)); err != nil {
 			return err
-		}
-	}
-	if profile == ProfileWork {
-		if workMd, err := workMdPath(host); err == nil {
-			if info, statErr := host.Stat(workMd); statErr == nil && !info.IsDir() {
-				data, readErr := host.ReadFile(workMd)
-				if readErr != nil {
-					return readErr
-				}
-				if err := sb.WriteFile(ctx, "/etc/claude-work.md", data); err != nil {
-					return err
-				}
-			}
 		}
 	}
 	if includeAuth && agent == AgentOpencode {

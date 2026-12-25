@@ -35,23 +35,6 @@ func TestParseArgs(t *testing.T) {
 	}
 }
 
-func TestResolveProfile(t *testing.T) {
-	if p, err := ResolveProfile(func(string) string { return "" }); err != nil || p != ProfilePersonal {
-		t.Fatalf("default = %q, %v", p, err)
-	}
-	if p, _ := ResolveProfile(func(k string) string {
-		if k == "HOMEBREW_BREW_PROFILE" {
-			return "work"
-		}
-		return ""
-	}); p != ProfileWork {
-		t.Fatalf("brew profile = %q", p)
-	}
-	if _, err := ResolveProfile(func(string) string { return "bogus" }); err == nil {
-		t.Fatal("expected invalid profile error")
-	}
-}
-
 func TestNameVM(t *testing.T) {
 	if got := NameVM("/Users/me/projects/dotfiles", 1); got != "dotfiles-1" {
 		t.Fatalf("got %q", got)
@@ -92,6 +75,35 @@ func TestDefaultSettings(t *testing.T) {
 	if len(settings.SSH.Keys) != 0 {
 		t.Fatalf("ssh keys should have no defaults: %v", settings.SSH.Keys)
 	}
+	if len(settings.Agents.Enabled) != 2 || !settings.AgentEnabled(AgentClaude) || !settings.AgentEnabled(AgentOpencode) {
+		t.Fatalf("agents = %v", settings.Agents.Enabled)
+	}
+}
+
+func TestParseAgentsOverride(t *testing.T) {
+	defaults, err := DefaultSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings, err := parseSettings([]byte(`
+[agents]
+enabled = ["opencode"]
+`), &defaults)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(settings.Agents.Enabled) != 1 || settings.Agents.Enabled[0] != AgentOpencode {
+		t.Fatalf("agents = %v", settings.Agents.Enabled)
+	}
+	if settings.AgentEnabled(AgentClaude) || !settings.AgentEnabled(AgentOpencode) {
+		t.Fatal("agent enablement did not override defaults")
+	}
+	if _, err := parseSettings([]byte(`
+[agents]
+enabled = ["bogus"]
+`), &defaults); err == nil {
+		t.Fatal("expected unknown agent error")
+	}
 }
 
 func TestParseSettingsOverride(t *testing.T) {
@@ -109,9 +121,19 @@ allow = ["example.com:tcp:443", "github.com:tcp:443"]
 
 [ssh]
 keys = ["~/.ssh/github", "~/.ssh/work"]
+
+[git]
+config = """
+[user]
+  name = Test User
+  email = test@example.com
+"""
 `), &defaults)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(settings.Git.Config, "test@example.com") {
+		t.Fatalf("git config = %q", settings.Git.Config)
 	}
 	if settings.Base.Image != "debian:bookworm" {
 		t.Fatalf("base image = %q", settings.Base.Image)

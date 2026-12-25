@@ -28,8 +28,18 @@ The CLI uses the microsandbox Go SDK (`github.com/superradcompany/microsandbox/s
 Configuration lives in `$XDG_CONFIG_HOME/sandy/config.toml` (or `~/.config/sandy/config.toml`). If the file is absent, built-in defaults are used.
 
 ```toml
+[agents]
+enabled = ["claude", "opencode"]
+
 [base]
 image = "jdxcode/mise:2026.12.16-debian"
+
+[git]
+config = """
+[user]
+  name = Your Name
+  email = you@example.com
+"""
 
 [network]
 policy = "public"
@@ -41,7 +51,7 @@ allow = [
 ]
 ```
 
-`base.image` controls the image used to build the shared `agent-base-<profile>` snapshot; it defaults to `jdxcode/mise:2026.12.16-debian`. Network entries use the microsandbox format: `"host"`, `"*.host"` (includes the host itself), or `"host:tcp:port"`. Entries in `network.allow` are merged with the built-in defaults (duplicates are dropped).
+`agents.enabled` controls which agent CLIs are installed in and allowed to launch from the base snapshot; it replaces the default list and defaults to both agents. `base.image` controls the image used to build the shared `agent-base` snapshot; it defaults to `jdxcode/mise:2026.12.16-debian`. `git.config` is optional and is written to `/etc/gitconfig` inside each sandbox. Network entries use the microsandbox format: `"host"`, `"*.host"` (includes the host itself), or `"host:tcp:port"`. Entries in `network.allow` are merged with the built-in defaults (duplicates are dropped).
 
 SSH keys are not forwarded by default. To forward keys from the host, add:
 
@@ -52,6 +62,6 @@ keys = ["~/.ssh/github", "~/.ssh/gitlab"]
 
 ## Architecture
 
-sandy builds one warm `agent-base-<profile>` snapshot per profile and restores a fresh sandbox from it for each launch, layering the project, mounts, auth, network rules and agent state on top.
+sandy builds one warm `agent-base` snapshot and restores a fresh sandbox from it for each launch, layering the project, mounts, auth, network rules and agent state on top.
 
 See [docs/architecture.md](docs/architecture.md) for the [architecture diagram](docs/architecture.svg) and the snapshot/sandbox lifecycle.

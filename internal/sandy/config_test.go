@@ -6,7 +6,6 @@ import (
 
 func TestRestoreSpecClaude(t *testing.T) {
 	vm := VMConfig{
-		Profile:         ProfileWork,
 		Agent:           AgentClaude,
 		VMName:          "dotfiles-1",
 		ProjectDir:      "/host/dotfiles",
@@ -54,7 +53,6 @@ func TestRestoreSpecClaude(t *testing.T) {
 
 func TestRestoreSpecOpencode(t *testing.T) {
 	vm := VMConfig{
-		Profile:         ProfilePersonal,
 		Agent:           AgentOpencode,
 		VMName:          "foo-2",
 		ProjectDir:      "/host/foo",

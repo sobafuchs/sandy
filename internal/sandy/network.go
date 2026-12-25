@@ -2,6 +2,7 @@ package sandy
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 
@@ -23,10 +24,29 @@ type SSHSettings struct {
 	Keys []string
 }
 
+type AgentsSettings struct {
+	Enabled []Agent
+}
+
+type GitSettings struct {
+	Config string
+}
+
 type Settings struct {
+	Agents  AgentsSettings
 	Base    BaseSettings
+	Git     GitSettings
 	Network NetworkSettings
 	SSH     SSHSettings
+}
+
+func (s Settings) AgentEnabled(agent Agent) bool {
+	for _, enabled := range s.Agents.Enabled {
+		if enabled == agent {
+			return true
+		}
+	}
+	return false
 }
 
 type NetworkConfig struct {
@@ -46,9 +66,15 @@ type PolicyRule struct {
 }
 
 type tomlConfig struct {
+	Agents struct {
+		Enabled *[]string `toml:"enabled"`
+	} `toml:"agents"`
 	Base struct {
 		Image string `toml:"image"`
 	} `toml:"base"`
+	Git struct {
+		Config *string `toml:"config"`
+	} `toml:"git"`
 	Network struct {
 		Policy string    `toml:"policy"`
 		Strict *bool     `toml:"strict"`
@@ -103,6 +129,9 @@ func ConfigFilePath(host Host) (string, error) {
 
 func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 	settings := Settings{
+		Agents: AgentsSettings{
+			Enabled: []Agent{AgentClaude, AgentOpencode},
+		},
 		Base: BaseSettings{
 			Image: defaultAgentBaseImage,
 		},
@@ -118,8 +147,26 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 	if err := toml.Unmarshal(data, &raw); err != nil {
 		return Settings{}, err
 	}
+	if raw.Agents.Enabled != nil {
+		enabled := make([]Agent, 0, len(*raw.Agents.Enabled))
+		seen := make(map[Agent]bool, len(*raw.Agents.Enabled))
+		for _, name := range *raw.Agents.Enabled {
+			agent := Agent(name)
+			if agent != AgentClaude && agent != AgentOpencode {
+				return Settings{}, fmt.Errorf("unknown agent %q in agents.enabled", name)
+			}
+			if !seen[agent] {
+				enabled = append(enabled, agent)
+				seen[agent] = true
+			}
+		}
+		settings.Agents.Enabled = enabled
+	}
 	if raw.Base.Image != "" {
 		settings.Base.Image = raw.Base.Image
+	}
+	if raw.Git.Config != nil {
+		settings.Git.Config = *raw.Git.Config
 	}
 	if raw.Network.Policy != "" {
 		settings.Network.Policy = raw.Network.Policy
