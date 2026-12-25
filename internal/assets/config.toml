@@ -36,7 +36,8 @@ opencode = "2"
 # ]
 
 # Network allowlist entries use "host", "*.host" (includes the host itself),
-# or "host:tcp:port". User entries are merged with these defaults, and a
+# "host:tcp:port", or an "http(s)://host[:port]/path" URL (normalized to its
+# host and TCP port). User entries are merged with these defaults, and a
 # project's .sandy/config.toml can add extra entries via [network] allow.
 
 [network]
