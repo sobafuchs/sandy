@@ -332,8 +332,16 @@ func parseSettings(data []byte, defaults *Settings) (Settings, error) {
 		}
 	}
 	var raw tomlConfig
-	if err := toml.Unmarshal(data, &raw); err != nil {
+	md, err := toml.Decode(string(data), &raw)
+	if err != nil {
 		return Settings{}, err
+	}
+	if undecoded := md.Undecoded(); len(undecoded) > 0 {
+		keys := make([]string, 0, len(undecoded))
+		for _, key := range undecoded {
+			keys = append(keys, key.String())
+		}
+		return Settings{}, fmt.Errorf("unknown config key(s): %s", strings.Join(keys, ", "))
 	}
 	if raw.Agents.Enabled != nil {
 		enabled := make([]Agent, 0, len(*raw.Agents.Enabled))
